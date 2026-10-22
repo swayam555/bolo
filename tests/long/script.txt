@@ -1,0 +1,91 @@
+# Long-dictation test script. One sentence per line: <lang>|<text>
+# hi = spoken with a Hindi voice (Hindi or Hindi-English mix), en = English voice.
+hi|नमस्ते, आज मैं आपको अपने दिन के बारे में बताता हूँ।
+hi|सुबह मैं सात बजे उठा और सबसे पहले चाय पी।
+hi|फिर मैंने अपना laptop खोला और emails check किए।
+en|I had three meetings before lunch and one of them ran late.
+hi|पहली meeting में हमने नए project की planning की।
+hi|मेरे manager ने कहा कि deadline अगले शुक्रवार की है।
+en|We need to finish the login page and the payment flow by then.
+hi|दोपहर को मैंने दोस्तों के साथ खाना खाया।
+hi|खाने में दाल, चावल, रोटी और पनीर की सब्ज़ी थी।
+en|The food was good but the restaurant was very crowded.
+hi|लंच के बाद मुझे थोड़ी नींद आ रही थी।
+hi|इसलिए मैंने एक कप coffee और पी।
+en|In the afternoon I fixed two bugs in the backend service.
+hi|एक bug database connection से जुड़ा था।
+hi|दूसरा bug बहुत छोटा था लेकिन उसे ढूंढने में एक घंटा लग गया।
+en|After that I wrote some tests to make sure it does not break again.
+hi|शाम को मैंने अपनी मम्मी को फ़ोन किया।
+hi|उन्होंने पूछा कि मैं घर कब आऊंगा।
+hi|मैंने कहा कि शायद अगले महीने छुट्टी मिलेगी।
+en|Then I went for a walk in the park near my house.
+hi|पार्क में बहुत सारे बच्चे क्रिकेट खेल रहे थे।
+hi|मौसम बहुत अच्छा था, हल्की हल्की हवा चल रही थी।
+en|I listened to a podcast about personal finance while walking.
+hi|उसमें बताया गया कि हर महीने थोड़ा पैसा बचाना ज़रूरी है।
+hi|मुझे लगता है कि मुझे भी एक budget बनाना चाहिए।
+en|Tomorrow I want to start a small savings plan.
+hi|रात को मैंने खाना खुद बनाया।
+hi|मैंने आलू पराठे बनाए, जो थोड़े जल गए।
+en|Cooking is harder than it looks on YouTube.
+hi|खाना खाने के बाद मैंने एक movie देखी।
+hi|movie अच्छी थी लेकिन ending थोड़ी अजीब थी।
+en|Now it is late and I should go to sleep.
+hi|कल सुबह मुझे जल्दी उठना है क्योंकि मेरी train आठ बजे की है।
+hi|मैं अपने दोस्त की शादी में जा रहा हूँ।
+en|I still need to buy a gift for them.
+hi|शायद मैं station जाते समय कुछ खरीद लूंगा।
+hi|मेरे दोस्त को किताबें पढ़ना बहुत पसंद है।
+en|Maybe a good book and a nice pen would be a thoughtful gift.
+hi|शादी जयपुर में है, जो मेरे शहर से पांच घंटे दूर है।
+hi|मैंने अभी तक अपना bag भी pack नहीं किया है।
+en|I will pack my clothes, charger, and documents tonight.
+hi|मुझे उम्मीद है कि train time पर आएगी।
+hi|पिछली बार train दो घंटे late थी।
+en|I hope the weather in Jaipur is not too hot.
+hi|वहां मेरे कॉलेज के बहुत सारे दोस्त भी आने वाले हैं।
+hi|हम सब पांच साल बाद मिल रहे हैं।
+en|It will be fun to catch up with everyone.
+hi|हमने कॉलेज में बहुत मस्ती की थी।
+hi|exams से पहले हम पूरी रात पढ़ाई करते थे।
+en|Those were some of the best days of my life.
+hi|अब सब अपनी अपनी job में busy हैं।
+hi|किसी के पास time ही नहीं होता।
+en|That is why weddings are a great excuse to meet.
+hi|मैं सोच रहा हूँ कि वापस आकर gym join करूं।
+hi|पिछले कुछ महीनों में मेरा weight बढ़ गया है।
+en|I want to exercise at least four days a week.
+hi|साथ ही मुझे junk food कम खाना होगा।
+hi|यह कहना आसान है लेकिन करना मुश्किल।
+en|Still, I think small changes every day can make a big difference.
+hi|मेरा एक और goal है कि मैं नई language सीखूं।
+hi|मैं German सीखने के बारे में सोच रहा हूँ।
+en|There are many free apps and videos for learning languages.
+hi|अगर रोज़ बीस मिनट भी practice करूं तो काफी है।
+hi|office में भी अगले महीने बहुत काम है।
+en|We are launching a new version of our mobile app.
+hi|उसमें users के लिए dark mode और offline support आएगा।
+hi|मुझे notifications वाला feature बनाना है।
+en|I also need to review the designs from the product team.
+hi|हमारी team में अभी छह लोग हैं।
+hi|अगले हफ्ते दो नए developers join करने वाले हैं।
+en|I will help them set up their laptops and understand the codebase.
+hi|मुझे onboarding के लिए एक छोटा document लिखना है।
+hi|उसमें सारे tools और passwords की जानकारी होगी।
+en|Good documentation saves a lot of time for everyone.
+hi|कभी कभी मुझे लगता है कि मैं बहुत ज़्यादा काम करता हूँ।
+hi|weekend पर भी मैं laptop खोल लेता हूँ।
+en|I should take proper breaks and spend more time outside.
+hi|पिछले रविवार मैं पहाड़ों पर trekking करने गया था।
+hi|वहां से sunset का नज़ारा बहुत सुंदर था।
+en|I took a lot of photos and shared them with my family.
+hi|मेरी बहन ने कहा कि अगली बार वह भी साथ चलेगी।
+hi|वह अभी बारहवीं class में है और board exams की तैयारी कर रही है।
+en|I told her not to take too much stress.
+hi|exams ज़रूरी हैं लेकिन सेहत उससे भी ज़्यादा ज़रूरी है।
+hi|ठीक है, अब मैं सोने जा रहा हूँ।
+en|Good night, and see you tomorrow.
+hi|अरे हाँ, कल सुबह दूध भी लाना है।
+hi|और बिजली का bill भी भरना है, last date परसों है।
+en|I will set a reminder on my phone so I do not forget.

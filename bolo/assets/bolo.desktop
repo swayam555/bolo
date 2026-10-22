@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Name=Bolo
+GenericName=Voice typing
+Comment=Click, speak Hindi or English, get English letters typed where your cursor is. Click again to finish.
+Exec=@BIN@ toggle
+Icon=@ICON@
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=voice;dictation;speech;typing;hindi;hinglish;whisper;flow;
+StartupNotify=false
+# No window ever matches this class, so every click on the icon runs "toggle"
+# instead of GNOME trying to focus an existing window.
+StartupWMClass=bolo-never-matches
+Actions=hub;cancel;
+
+[Desktop Action hub]
+Name=Open Bolo (history, dictionary, settings)
+Exec=@BIN@ hub
+
+[Desktop Action cancel]
+Name=Cancel dictation
+Exec=@BIN@ cancel

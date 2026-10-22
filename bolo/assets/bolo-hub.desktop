@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Bolo Settings
+Comment=History, dictionary, snippets, style and settings for Bolo voice typing
+Exec=@BIN@ hub
+Icon=@ICON@
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+StartupWMClass=Bolo-hub
