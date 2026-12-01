@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- **Bolo stays out of screenshots.** `bolo screenshot [screen]` hides the floating button, pop-up, editor and settings,
+  takes the shot with GNOME's tool and brings them back; `bolo stealth on|off` does just the hiding (Kunji uses it for the
+  shortcut). Setting `hide_in_screenshots` (default on). Settings can no longer be changed by the mouse wheel, and a silent
+  microphone is now named in the pop-up.
+- **Google Gemini as an online engine (free key from aistudio.google.com).** Choose it in Settings or with
+  `bolo engine gemini` / `bolo key gemini KEY`; Groq stays the default. One request turns audio straight into
+  Roman-letter Hinglish. The free tier allows 3 requests a minute per model, so Bolo sends ~50 s groups and moves to
+  the next model when one is limited; any failure falls back to the offline text. **Privacy: Google says it may use
+  free-tier audio and text to improve its products. Use Groq (or turn online off) for anything confidential.**
+- Fixed: opening Settings no longer rewrites the config file.
+- **Online results that rewrite your words are dropped.** If the online text loses words the offline model clearly heard
+  (the usual case: English inside a Hindi sentence turned into Hindi, or Hindi translated to English), Bolo keeps the
+  offline text instead. Cost on read-aloud benchmark speech: about 0.2 points (19.2% to 19.4% wrong words); the case it
+  fixes came from one real voice note, so treat the benefit as unproven.
+- **Learns your words.** Fixes made in the editor become vocabulary (sent to the recogniser as a prompt); a mistake fixed
+  twice becomes an automatic correction. `bolo learn WORD` / `bolo learn WRONG=RIGHT`.
+- **Built-in term pack**: GitHub, WhatsApp, LinkedIn, UPI, PhonePe… spelled right (Settings → can be turned off).
+- **Undo** button on the result pop-up, `bolo undo` and `bolo undo raw` (restore the untouched transcript).
+
 ## 1.0.0 (2026-10-22)
 
 First public release.

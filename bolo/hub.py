@@ -38,6 +38,22 @@ def _page():
     return box
 
 
+def _swallow_scroll(widget, _event):
+    """Stops the widget's own scroll handling (which changes its value) but returns False so the
+    event still reaches the page, which scrolls normally."""
+    widget.stop_emission_by_name("scroll-event")
+    return False
+
+
+def _lock_scroll(widget):
+    """Scrolling the page with the mouse wheel must never change a dropdown or number box under the
+    pointer (GTK does that by default: it silently switched the microphone to a dead one)."""
+    if isinstance(widget, (Gtk.ComboBox, Gtk.SpinButton)):
+        widget.connect("scroll-event", _swallow_scroll)
+    if isinstance(widget, Gtk.Container):
+        widget.foreach(_lock_scroll)
+
+
 class Hub:
     def __init__(self, app):
         self.app = app
@@ -303,7 +319,42 @@ class Hub:
         # online engine
         sw = Gtk.Switch(active=bool(cfg["online"]), halign=Gtk.Align.START)
         sw.connect("notify::active", lambda s, _p: self.app.set_option("online", s.get_active()))
-        add("Online accuracy (free, Groq)", sw)
+        add("Online accuracy (free)", sw)
+        eng = Gtk.ComboBoxText()
+        eng.append("groq", "Groq: Whisper large-v3 (default)")
+        eng.append("gemini", "Google Gemini: free tier, fastest")
+        eng.set_active_id(cfg["online_engine"] if cfg["online_engine"] in ("groq", "gemini") else "groq")
+        self.eng_note = Gtk.Label(xalign=0, wrap=True, max_width_chars=60)
+        self.eng_note.get_style_context().add_class("hist-meta")
+
+        def eng_note(c):
+            self.eng_note.set_text(
+                "Privacy: Google says it may use audio and text sent on its free tier to improve its products. "
+                "Do not dictate confidential things with this engine. Switch back to Groq (or turn online off) for those."
+                if c.get_active_id() == "gemini" else
+                "Groq: your audio goes to Groq to be transcribed. Turn online off to keep everything on this computer.")
+        eng.connect("changed", lambda c: (self.app.set_option("online_engine", c.get_active_id()), eng_note(c)))
+        add("Online engine", eng)
+        grid.attach(self.eng_note, 1, r, 1, 1)
+        r += 1
+        gb = Gtk.Box(spacing=6)
+        self.gkey_entry = Gtk.Entry(width_chars=34, visibility=False, placeholder_text="paste your free Google AI Studio key")
+        if cloud.load_gemini_key():
+            self.gkey_entry.set_text(cloud.load_gemini_key())
+        gbtn = Gtk.Button(label="Save")
+
+        def save_gkey(*_):
+            cloud.save_gemini_key(self.gkey_entry.get_text())
+            self.key_msg.set_text("Google key saved." if cloud.load_gemini_key() else "Google key removed.")
+        gbtn.connect("clicked", save_gkey)
+        gb.pack_start(self.gkey_entry, False, False, 0)
+        gb.pack_start(gbtn, False, False, 0)
+        add("Google key", gb)
+        glink = Gtk.LinkButton.new_with_label("https://aistudio.google.com/apikey", "Get a free Google key")
+        glink.set_halign(Gtk.Align.START)
+        grid.attach(glink, 1, r, 1, 1)
+        r += 1
+        eng_note(eng)          # only the note: opening Settings must never write the config file
         kb = Gtk.Box(spacing=6)
         self.key_entry = Gtk.Entry(width_chars=34, visibility=False,
                                    placeholder_text="paste your free Groq key (gsk_…)")
@@ -386,6 +437,7 @@ class Hub:
                            ("ignore_background", "Ignore background voices (people nearby, TV)"),
                            ("sounds", "Start/stop sounds"),
                            ("live_preview", "Live text while speaking"),
+                           ("builtin_terms", "Spell tech and brand words right (GitHub, WhatsApp, UPI…)"),
                            ("edit_before_typing", "Edit before typing (always open the editor)")):
             sw = Gtk.Switch(active=bool(cfg[key]), halign=Gtk.Align.START)
             sw.connect("notify::active", lambda s, _p, k=key: self.app.set_option(k, s.get_active()))
@@ -400,4 +452,5 @@ class Hub:
             "Groq for Whisper large-v3 and an LLM formatting step; offline is used whenever that fails."))
         info.get_style_context().add_class("hist-meta")
         p.pack_start(info, False, False, 8)
+        _lock_scroll(p)
         return p

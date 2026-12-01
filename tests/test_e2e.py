@@ -180,8 +180,8 @@ def test_popup_is_large_and_scrolls(env, target):
     time.sleep(0.5)
     e = dict(env[0], BOLO_AUDIO_FILE=str(FIX / "marathon.wav"), BOLO_AUDIO_SPEED="3")
     subprocess.run([sys.executable, "-m", "bolo", "start"], env=e, cwd=ROOT, timeout=60)
-    time.sleep(12)
-    st = status(env)
+    # wait for the text to get long (a busy computer decodes slower), instead of assuming 12 s is enough
+    st = wait(lambda: next((s for s in [status(env)] if len(s["popup_text"]) > 300), None), 45) or status(env)
     bolo(env, "cancel")
     config(env, insert_mode=os.environ.get("BOLO_TEST_INSERT", "type"))
     w, h = st["popup_size"]
@@ -579,3 +579,167 @@ def test_click_word_in_finished_result_types_it_again(env, target):
     assert st and st["editor_text"].startswith("Tum kya"), st
     _keys(("Control_L", "Return"))
     assert wait(lambda: tstate(target)["text"] == "Tum kya kar rahe ho?", 10), tstate(target)
+
+
+def test_undo_erases_the_last_dictation(env, target):
+    done, _ = dictate(env, target, "tum.wav", 2.5)
+    assert done["last"]["status"] == "inserted"
+    assert tstate(target)["text"].endswith("Tum kya kar rahe ho? ")
+    before = tstate(target)["text"][: -len("Tum kya kar rahe ho? ")]
+    r = bolo(env, "undo")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert wait(lambda: tstate(target)["text"] == before, 5), tstate(target)
+    assert bolo(env, "undo").returncode != 0, "a second undo must refuse: nothing left to undo"
+
+
+def test_undo_raw_restores_the_untouched_transcript(env, target):
+    done, _ = dictate(env, target, "tum.wav", 2.5)
+    raw = done["last"]["raw"].strip()
+    assert done["last"]["status"] == "inserted"
+    base = tstate(target)["text"][: -len(done["last"]["text"])]
+    assert bolo(env, "undo", "raw").returncode == 0
+    assert wait(lambda: tstate(target)["text"].startswith(base) and tstate(target)["text"][len(base):].strip() == raw, 5), \
+        (tstate(target), raw)
+
+
+def test_editor_fix_is_learned_but_a_rewrite_is_not(env, target):
+    import sqlite3
+    db = Path(env[0]["BOLO_DATA_DIR"]) / "bolo.db"
+
+    def entries():
+        with sqlite3.connect(db) as c:
+            return {r[0] for r in c.execute("select phrase from dictionary")}
+
+    _fresh_daemon(env, "tum.wav")
+    _focus_target(env, target)
+    bolo(env, "start")
+    assert wait(lambda: (s := status(env))["state"] == "listening" and s.get("edit_button"))
+    time.sleep(2.5)
+    _pointer_click(*status(env)["edit_button"])
+    assert wait(lambda: (s := status(env))["editor_visible"] and s["editor_text"] and s, 20)
+    _keys(("Control_L", "a"), "Tum kya kar Rahul ho?", ("Control_L", "Return"))
+    assert wait(lambda: (s := status(env))["state"] == "idle" and s["last"].get("edited") and s, 15)
+    assert wait(lambda: "Rahul" in entries(), 5), entries()
+
+    _fresh_daemon(env, "tum.wav")
+    _focus_target(env, target)
+    bolo(env, "start")
+    assert wait(lambda: (s := status(env))["state"] == "listening" and s.get("edit_button"))
+    time.sleep(2.5)
+    _pointer_click(*status(env)["edit_button"])
+    assert wait(lambda: (s := status(env))["editor_visible"] and s["editor_text"] and s, 20)
+    _keys(("Control_L", "a"), "Completely different sentence now", ("Control_L", "Return"))
+    assert wait(lambda: (s := status(env))["state"] == "idle" and s["last"].get("edited") and s, 15)
+    time.sleep(0.5)
+    assert entries() == {"Rahul"}, entries()
+
+
+def test_opening_settings_never_rewrites_the_config_file(env, target):
+    """Opening a settings page must not save anything: a hand edit (or `bolo engine`) would be lost."""
+    path = Path(env[0]["BOLO_CONFIG_DIR"]) / "config.json"
+    _fresh_daemon(env, "tum.wav")
+    config(env, style="formal")              # changed on disk behind the running daemon's back
+    before = path.read_text()
+    bolo(env, "hub", "settings")
+    assert wait(lambda: status(env)["hub_visible"], 10)
+    time.sleep(1.0)
+    bolo(env, "hub", "close")
+    assert path.read_text() == before, "opening Settings rewrote the config file"
+    config(env, style="casual")
+
+
+def test_long_silence_says_the_microphone_is_silent(env, target, tmp_path):
+    """A dead microphone must be named, not fail silently (a wrong mic setting once did this)."""
+    import wave
+    silent = tmp_path / "silence5.wav"
+    with wave.open(str(silent), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\0\0" * 16000 * 6)
+    target[0].send_signal(signal.SIGUSR1)
+    bolo(env, "quit")
+    time.sleep(0.5)
+    e = dict(env[0], BOLO_AUDIO_FILE=str(silent))
+    subprocess.run([sys.executable, "-m", "bolo", "start"], env=e, cwd=ROOT, timeout=60)
+    time.sleep(4.5)
+    bolo(env, "stop")
+    st = wait(lambda: (s := status(env))["state"] == "idle" and s["popup_visible"] and s, 20)
+    assert st and st["last"]["status"] == "no_text", st
+    assert st["popup_status"] == "No sound from the microphone", st["popup_status"]
+    assert "Settings" in st["popup_text"]
+    assert tstate(target)["text"] == ""
+
+
+def _region_diff(a, b, center, half=24):
+    r = subprocess.run([sys.executable, str(ROOT / "tests" / "region_probe.py"), str(a), str(b),
+                        str(center[0] - half), str(center[1] - half), str(2 * half), str(2 * half)],
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    return float(r.stdout.strip())
+
+
+def test_screenshot_leaves_the_floating_button_out(env, target, tmp_path):
+    """Pixels where the Bolo button sits: a normal screenshot shows it, `bolo screenshot` does not,
+    and the button is back afterwards."""
+    bolo(env, "quit")
+    wait(lambda: not Path(env[0]["BOLO_SOCKET"]).exists(), 5)
+    bolo(env, "hub", "close")                        # starts the daemon, with the floating button
+    st = wait(lambda: (s := status(env)).get("bubble") and s, 40)
+    assert st, "no floating button"
+    center = st["bubble"]
+    time.sleep(1.5)
+
+    def shot(name, *extra):
+        p = tmp_path / name
+        r = bolo(env, "screenshot", "screen", "--out", str(p), *extra)
+        assert r.returncode == 0 and p.exists(), (r.stdout, r.stderr)
+        return p
+
+    normal = shot("normal.png", "--no-hide")
+    hidden = shot("hidden.png")
+    assert status(env)["bubble_state"] == "idle" and wait(lambda: status(env).get("bubble"), 5), "button did not come back"
+    again = shot("again.png", "--no-hide")
+    bolo(env, "bubble", "off")
+    time.sleep(1.0)
+    bare = shot("bare.png", "--no-hide")             # the desktop with no button at all
+    bolo(env, "bubble", "on")
+    shown = _region_diff(normal, bare, center)
+    assert shown > 4, f"control failed: the button is not visible in a normal screenshot ({shown})"
+    assert _region_diff(hidden, bare, center) < 1.0, "the button is in the screenshot taken with `bolo screenshot`"
+    assert _region_diff(again, bare, center) > 4, "the button did not come back after the screenshot"
+
+
+def test_kunji_screenshot_key_also_leaves_the_floating_button_out(env, target, tmp_path):
+    """Your screenshot shortcut runs `kunji --screenshot`; Kunji must get Bolo out of the picture too."""
+    import glob
+    kunji = Path.home() / ".local" / "bin" / "kunji"
+    if not kunji.exists():
+        pytest.skip("Kunji is not installed")
+    bolo(env, "quit")
+    wait(lambda: not Path(env[0]["BOLO_SOCKET"]).exists(), 5)
+    bolo(env, "hub", "close")
+    st = wait(lambda: (s := status(env)).get("bubble") and s, 40)
+    assert st
+    center = st["bubble"]
+    time.sleep(1.5)
+    pics = tmp_path / "pics"
+    pics.mkdir()
+    cfgdir = tmp_path / "xdgconfig"          # Kunji finds the Pictures folder here, never in the real one
+    cfgdir.mkdir()
+    (cfgdir / "user-dirs.dirs").write_text(f'XDG_PICTURES_DIR="{pics}"\n')
+    kenv = dict(env[0], XDG_CONFIG_HOME=str(cfgdir), XDG_PICTURES_DIR=str(pics))
+    normal = tmp_path / "normal.png"
+    assert bolo(env, "screenshot", "screen", "--out", str(normal), "--no-hide").returncode == 0
+    r = subprocess.run([str(kunji), "--screenshot=screen"], env=kenv, capture_output=True, text=True, timeout=40)
+    files = wait(lambda: glob.glob(str(pics / "**" / "*.png"), recursive=True), 25) or []
+    assert len(files) == 1, (r.stdout, r.stderr, files)
+    time.sleep(1.5)                          # Bolo comes back right after the shot is saved
+    bolo(env, "bubble", "off")
+    time.sleep(1.0)
+    bare = tmp_path / "bare.png"
+    assert bolo(env, "screenshot", "screen", "--out", str(bare), "--no-hide").returncode == 0
+    bolo(env, "bubble", "on")
+    assert _region_diff(normal, bare, center) > 4, "control failed: button not visible normally"
+    assert _region_diff(files[0], bare, center) < 1.0, "the button is in the Kunji screenshot"
+    assert wait(lambda: status(env).get("bubble"), 5), "the button did not come back"

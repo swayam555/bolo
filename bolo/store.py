@@ -29,6 +29,12 @@ CREATE TABLE IF NOT EXISTS dictionary (
     created REAL NOT NULL,
     UNIQUE(phrase COLLATE NOCASE, is_snippet)
 );
+CREATE TABLE IF NOT EXISTS learned (   -- word fixes seen in the editor; two sightings make a correction
+    wrong TEXT NOT NULL COLLATE NOCASE,
+    right TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (wrong, right)
+);
 """
 
 
@@ -89,6 +95,16 @@ class Store:
         self._exec("""INSERT INTO dictionary(phrase, replacement, is_snippet, created) VALUES (?,?,?,?)
                       ON CONFLICT(phrase COLLATE NOCASE, is_snippet) DO UPDATE SET replacement=excluded.replacement""",
                    (phrase, replacement, 1 if snippet else 0, time.time()))
+
+    def note_correction(self, wrong, right):
+        """Counts one more time that `wrong` was fixed to `right`; returns the count."""
+        self._exec("""INSERT INTO learned(wrong, right) VALUES (?,?)
+                      ON CONFLICT(wrong, right) DO UPDATE SET count = count + 1""", (wrong, right))
+        return self._all("SELECT count FROM learned WHERE wrong=? AND right=?", (wrong, right))[0]["count"]
+
+    def has_entry(self, phrase, snippet=False):
+        return bool(self._all("SELECT 1 FROM dictionary WHERE phrase=? AND is_snippet=?",
+                              (phrase, 1 if snippet else 0)))
 
     def delete_entry(self, eid):
         self._exec("DELETE FROM dictionary WHERE id=?", (eid,))

@@ -34,6 +34,8 @@ class App:
         self.state = "idle"          # idle | listening | finishing
         self.partial = ""
         self.last = {}
+        self._hidden, self._hidden_timer = None, None   # windows made transparent for a screenshot
+        self.typed = None            # (text, raw, time, pressed_enter) of the last dictation typed
         self.session = None
         self.recorder = None
         self.cloud = None
@@ -46,7 +48,8 @@ class App:
         log(f"model ready, warm-up {warm_up(self.t):.2f}s, typing backend: {self.inserter.backend}")
         from .hub import Hub
         from .popup import Popup
-        self.popup = Popup(on_done=self.stop, on_cancel=self.cancel, on_edit=self.edit)
+        self.popup = Popup(on_done=self.stop, on_cancel=self.cancel, on_edit=self.edit,
+                           on_undo=lambda: threading.Thread(target=self.undo, daemon=True).start())
         from .editor import Editor
         self.editor = Editor()
         self.edit_after, self.edit_word = False, None
@@ -94,6 +97,8 @@ class App:
             threading.Thread(target=self.t.set_hindi, args=(value,), daemon=True).start()
         if key == "english_model" and hasattr(self, "t"):
             threading.Thread(target=self.t.set_english, args=(value,), daemon=True).start()
+        if key == "builtin_terms" and hasattr(self, "store"):
+            self.reload_entries()
         if key == "bubble" and hasattr(self, "bubble"):
             self.bubble.show() if value else self.bubble.hide()
 
@@ -102,18 +107,21 @@ class App:
         self.snippets = self.store.entries(True)
         words = [e["phrase"] for e in self.dictionary if not e["replacement"]]
         words += [e["replacement"] for e in self.dictionary if e["replacement"]]
-        self.hotwords = (", ".join(words)[:250] + ".") if words else None
-        self.words = words
+        from .vocab import PACK_TERMS, terms_for_prompt
+        self.hotwords = terms_for_prompt(self.dictionary, 250, self.cfg.get("builtin_terms", True))
+        self.words = words + (PACK_TERMS if self.cfg.get("builtin_terms", True) else [])
 
     def online(self):
         """The online engine for this dictation, or None (off, no key, or paused after an error)."""
         if not self.cfg["online"]:
             return None
-        key = cloud.load_key()
+        gemini = self.cfg["online_engine"] == "gemini"
+        key = cloud.load_gemini_key() if gemini else cloud.load_key()
         if not key:
             return None
-        if self.cloud is None or self.cloud.key != key:
-            self.cloud = cloud.Cloud(key)
+        cls = cloud.Gemini if gemini else cloud.Cloud
+        if self.cloud is None or self.cloud.key != key or type(self.cloud) is not cls:
+            self.cloud = cls(key)
         return self.cloud if self.cloud.available else None
 
     def list_mics(self):
@@ -193,6 +201,55 @@ class App:
             return False
         return True
 
+    STEALTH_FAILSAFE = 300   # seconds: Bolo's windows always come back, even if the caller dies
+
+    def stealth(self, on):
+        """Hide (on) or show (off) Bolo's own windows so a screenshot taken now leaves them out.
+        Windows are made fully transparent, not hidden, so nothing moves or loses its state."""
+        if not on:
+            return self._unhide()
+        if not self.cfg["hide_in_screenshots"]:
+            return {"ok": True, "hidden": 0}
+        if self._hidden is None:
+            wins = [self.bubble.win, self.popup.win, self.editor.win, self.hub.win if self.hub else None]
+            self._hidden = [w for w in wins if w is not None and w.get_visible()]
+            for w in self._hidden:
+                w.set_opacity(0.0)
+        if self._hidden_timer:
+            GLib.source_remove(self._hidden_timer)
+        self._hidden_timer = GLib.timeout_add_seconds(self.STEALTH_FAILSAFE, self._unhide)
+        return {"ok": True, "hidden": len(self._hidden)}
+
+    def _unhide(self):
+        for w in self._hidden or []:
+            w.set_opacity(1.0)
+        self._hidden = None
+        if self._hidden_timer:
+            GLib.source_remove(self._hidden_timer)
+            self._hidden_timer = None
+        return {"ok": True, "hidden": 0}
+
+    UNDO_WINDOW = 300   # seconds: after this the cursor has probably moved on
+
+    def undo(self, to_raw=False):
+        """Erase the last dictation (BackSpace per typed character), or with to_raw swap it for
+        what the recogniser heard before Bolo's clean-up. Same as TypeWhisper's Undo Last
+        Dictation / Restore Raw Transcript. Refuses when the dictation is old or ended in Enter."""
+        if self.state != "idle" or not self.typed:
+            return {"ok": False, "error": "nothing to undo"}
+        text, raw, when, entered = self.typed
+        if time.time() - when > self.UNDO_WINDOW:
+            return {"ok": False, "error": "the last dictation is too old to undo safely"}
+        if entered:
+            return {"ok": False, "error": "that dictation pressed Enter; it can't be undone"}
+        if not self.inserter.erase(len(text)):
+            return {"ok": False, "error": "this typing backend can't erase"}
+        self.typed = None
+        if to_raw and raw.strip():
+            self.inserter.insert(raw.strip() + (" " if text.endswith(" ") else ""), self.cfg["insert_mode"], False)
+        GLib.idle_add(self.popup.show_result, "Undone ✓" if not to_raw else "Raw text restored ✓", "", "ok", 2)
+        return {"ok": True}
+
     def edit(self, word=None):
         """✎ or a click on a word: while dictating, stop and open the editor instead of
         typing; after a result, open that text in the editor to type it again."""
@@ -205,7 +262,7 @@ class App:
         elif self.state == "idle" and self.popup.text_value and self.popup.result_shown:
             text = self.popup.text_value
             self.popup.hide()
-            self.editor.show(text, lambda t: self._insert_edited("", t, 0, []), lambda: None,
+            self.editor.show(text, lambda t: self._insert_edited("", t, 0, [], original=text), lambda: None,
                              word=word, insert_label="Type it ⏎")
 
     def stop(self):
@@ -235,6 +292,9 @@ class App:
                     text += " "
                 if not text.strip() and not res.press_enter:
                     status = "no_text"
+                    if duration >= 3 and not recorder.meter.heard_speech:
+                        err = (f"No sound from the microphone ({self.cfg['mic'] or 'system default'}). "
+                               "Pick the right one in Settings → Microphone.")
                 elif self.edit_after:
                     GLib.idle_add(self._open_editor, raw, text, duration, res.used_ids)
                     return
@@ -242,6 +302,8 @@ class App:
                     time.sleep(0.05)
                     status = self.inserter.insert(text, self.cfg["insert_mode"], res.press_enter)
                     self.store.mark_used(res.used_ids)
+                    if status == "inserted":
+                        self.typed = (text, raw, time.time(), res.press_enter)
         except Exception as e:
             err = str(e)
             traceback.print_exc()
@@ -263,7 +325,7 @@ class App:
         self.state = "editing"
         self.popup.hide()
         self.bubble.set_state("busy")
-        self.editor.show(text, lambda t: self._insert_edited(raw, t, duration, used_ids),
+        self.editor.show(text, lambda t: self._insert_edited(raw, t, duration, used_ids, original=text),
                          lambda: self._edit_cancelled(raw, duration), word=self.edit_word)
         return False
 
@@ -274,12 +336,32 @@ class App:
         self.bubble.set_state("idle")
         self.session = self.recorder = None
 
-    def _insert_edited(self, raw, text, duration, used_ids):
+    def learn(self, original, edited):
+        """Remember the word fixes in an edit. The right word becomes vocabulary at once (it goes
+        into the recogniser's prompt); a mistake fixed the same way twice becomes an automatic
+        correction. Returns the (wrong, right) pairs seen."""
+        from .vocab import learn_from_edit
+        pairs = learn_from_edit(original, edited)
+        for wrong, right in pairs:
+            if not self.store.has_entry(right):
+                self.store.add_entry(right)
+            if self.store.note_correction(wrong, right) >= 2:
+                self.store.add_entry(wrong, right)
+        if pairs:
+            self.reload_entries()
+            log("learned", json.dumps(pairs, ensure_ascii=False))
+        return pairs
+
+    def _insert_edited(self, raw, text, duration, used_ids, original=""):
         def work():
             status, err = "failed", None
             try:
+                if original:
+                    self.learn(original, text)
                 status = self.inserter.insert(text, self.cfg["insert_mode"], False)
                 self.store.mark_used(used_ids)
+                if status == "inserted":
+                    self.typed = (text, raw, time.time(), False)
             except Exception as e:
                 err = str(e)
                 traceback.print_exc()
@@ -296,11 +378,12 @@ class App:
         self.session = self.recorder = None
         if status == "inserted":
             self.popup.show_result("Done ✓" if engine != "offline (online failed)" else "Done ✓ (offline)",
-                                   text.strip(), "ok", 4)
+                                   text.strip(), "ok", 4, undo=True)
         elif status == "copied":
             self.popup.show_result("Copied. Press Ctrl+V", err or text.strip(), "warn", 5)
         elif status == "no_text":
-            self.popup.show_result("Didn't catch that", "Nothing was typed.", "warn", 1.6)
+            self.popup.show_result("Didn't catch that" if not err else "No sound from the microphone",
+                                   err or "Nothing was typed.", "warn", 1.6 if not err else 6)
         else:
             self.popup.show_result("Something went wrong", err or "", "err", 4)
         if self.hub and self.hub.win.get_visible():
@@ -370,6 +453,17 @@ class App:
         actions = {"toggle": self.toggle, "start": self.start, "stop": self.stop, "cancel": self.cancel}
         if name in actions:
             actions[name]()
+        elif name == "stealth":
+            return self.stealth(arg.strip() != "off")
+        elif name == "undo":
+            return self.undo(arg.strip() == "raw")
+        elif name == "learn":
+            wrong, _, right = arg.partition("=")
+            if not right.strip():
+                self.store.add_entry(wrong)
+            else:
+                self.store.add_entry(wrong, right)
+            self.reload_entries()
         elif name == "edit":
             self.edit(int(arg) if arg.strip().isdigit() else None)
         elif name == "hub" and arg == "close":

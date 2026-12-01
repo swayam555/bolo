@@ -11,6 +11,7 @@ import subprocess
 import time
 
 KS_RETURN, KS_TAB, KS_SHIFT, KS_CTRL, KS_V = 0xff0d, 0xff09, 0xffe1, 0xffe3, 0x76
+KS_BACKSPACE = 0xff08
 
 
 class MutterKeyboard:
@@ -115,6 +116,20 @@ class Inserter:
             time.sleep(0.05)
             self._keys(tap(KS_RETURN))
         return "inserted"
+
+    def erase(self, n):
+        """Press BackSpace n times (undo of what was just typed). False if this backend can't."""
+        if n <= 0:
+            return True
+        if self.kb:
+            self.kb.send([e for _ in range(n) for e in tap(KS_BACKSPACE)])
+        elif self.backend == "wtype":
+            subprocess.run(["wtype"] + ["-k", "BackSpace"] * n, timeout=30)
+        elif self.backend == "xdotool":
+            subprocess.run(["xdotool", "key", "--delay", "2"] + ["BackSpace"] * n, timeout=30)
+        else:
+            return False
+        return True
 
     def _keys(self, events):
         if self.kb:

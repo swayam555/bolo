@@ -253,6 +253,27 @@ def _close(a, b):
     return prev[-1] <= max(1, len(a) // 4)
 
 
+def keeps_words(alt, out, floor=0.6, english_floor=0.6):
+    """False when `out` (online text) drops or rewrites words the offline model clearly heard.
+    The online LLM sometimes translates a code-mixed sentence ("make a deck of sort this way" ->
+    "ek deck bana is tarah"); the offline text keeps the speaker's own mix, so it is the witness.
+    Compares each distinct content word (4+ letters) by sound, for all words and for the
+    English ones on their own (English turning into Hindi is the usual damage)."""
+    from .formatter import ENGLISH_HINTS, HINDI_HINTS
+    english, _ = _vocab()
+    src = sorted({w for w in re.findall(r"[a-z']+", alt.lower())
+                  if len(w) >= 4 and w not in ENGLISH_HINTS and w not in HINDI_HINTS})
+    have = [_skel(w) for w in re.findall(r"[a-z']+", out.lower())]
+
+    def share(words):
+        return sum(1 for w in words if any(_close(_skel(w), h) for h in have)) / len(words)
+
+    if len(src) >= 3 and share(src) < floor:
+        return False
+    eng = [w for w in src if w in english]
+    return len(eng) < 3 or share(eng) >= english_floor
+
+
 def merge_english(hinglish, hindi_roman):
     """Hindi model's words, merged with the Hinglish model's version:
       * where the Hinglish model wrote a real English word, it stays ("budget", not "bajat");
@@ -421,6 +442,7 @@ class StreamingSession:
         # its text replaces the offline text of the group. Any failure keeps the offline text.
         self.cloud = cloud if cloud is not None and cloud.available else None
         self.words = words or []
+        self.cloud_min = getattr(cloud, "group_s", self.CLOUD_MIN)   # Gemini's free tier allows 3 requests/min/model
         self.pending, self.pending_s = [], 0.0
         self.cloud_prev = ""
         self.cloud_used = self.cloud_failed = 0
@@ -476,7 +498,7 @@ class StreamingSession:
             if self.cloud:
                 self.pending.append((idx, window[:upto].copy(), text))
                 self.pending_s += upto / RATE
-                if self.pending_s >= self.CLOUD_MIN:
+                if self.pending_s >= self.cloud_min:
                     self._send()
             elif self.t.english is not None or self.t.hindi is not None:
                 # the English / Hindi model re-checks it in the background; the live text keeps going
@@ -700,6 +722,21 @@ def online_text(cloud, audio, alt, previous="", words=()):
     it picks the language (like Wispr Flow's per-chunk language) and helps the LLM."""
     from .cloud import DEVANAGARI
     from .romanize import romanize
+    if hasattr(cloud, "direct"):
+        # Gemini: audio in, finished Roman-letter Hinglish out, in one request
+        raw = cloud.direct(audio, list(words), previous)
+        if raw is None:
+            return None
+        raw = clean_text(raw)
+        if not raw:
+            return None
+        if DEVANAGARI.search(raw):
+            raw = romanize(raw)
+        out = plain_punctuation(raw)
+        n, m = len(alt.split()), len(out.split())
+        if not (0.6 * n - 1 <= m <= 1.5 * n + 2):     # a different amount of speech: not this audio
+            return None
+        return out if keeps_words(alt, out) else None
     lang = "en" if is_english(alt) else "hi"
     prompt = ", ".join(words)[:400] or None
     raw = cloud.transcribe(audio, language=lang, prompt=prompt)
@@ -709,7 +746,7 @@ def online_text(cloud, audio, alt, previous="", words=()):
     if not raw:
         return None   # online heard nothing where offline heard words: keep offline
     if lang == "en" and not DEVANAGARI.search(raw):
-        return plain_punctuation(raw)
+        return plain_punctuation(raw) if keeps_words(alt, raw) else None
     out = cloud.format(raw, alt=alt, previous=previous, words=list(words), language="hi")
     if out is None:
         # no LLM: romanise it ourselves and keep the English words the offline model heard
@@ -718,7 +755,7 @@ def online_text(cloud, audio, alt, previous="", words=()):
         if not roman or DEVANAGARI.search(roman) or not (0.6 * n_old <= n_new <= n_old + 2):
             return None
         out = merge_english(alt, roman)
-    return plain_punctuation(out)
+    return plain_punctuation(out) if keeps_words(alt, out) else None
 
 
 PUNCT = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": " - ",

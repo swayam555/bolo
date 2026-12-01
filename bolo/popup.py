@@ -54,8 +54,9 @@ PLACEHOLDER = "Speak now…"
 
 
 class Popup:
-    def __init__(self, on_done, on_cancel, on_edit=None):
+    def __init__(self, on_done, on_cancel, on_edit=None, on_undo=None):
         self.on_done, self.on_cancel = on_done, on_cancel
+        self.on_undo = on_undo or (lambda: None)
         self.on_edit = on_edit or (lambda word=None: None)
         prov = Gtk.CssProvider()
         prov.load_from_data(CSS)
@@ -108,6 +109,9 @@ class Popup:
         top.pack_start(self.copied, False, False, 0)
         self.copy_btn = self._button("⧉", "Copy the text", lambda *_: self.copy())
         top.pack_start(self.copy_btn, False, False, 0)
+        self.undo_btn = self._button("↶", "Undo: erase what was just typed", lambda *_: self.on_undo())
+        self.undo_btn.set_no_show_all(True)
+        top.pack_start(self.undo_btn, False, False, 0)
         self.edit_btn = self._button("✎", "Edit the text before it is typed (or click any word)",
                                      lambda *_: self.on_edit(None))
         top.pack_start(self.edit_btn, False, False, 0)
@@ -268,6 +272,7 @@ class Popup:
         self.hint.set_text(hint)
         self.hint.set_visible(bool(hint))
         self.cancel_btn.show()
+        self.undo_btn.hide()
         self.done_btn.show()
         self.done_btn.set_sensitive(True)
         self.win.show_all()
@@ -282,8 +287,9 @@ class Popup:
         self.status.set_text("Writing…")
         self.done_btn.set_sensitive(False)
 
-    def show_result(self, title, body="", cls="ok", hide_after=1.4):
+    def show_result(self, title, body="", cls="ok", hide_after=1.4, undo=False):
         self.listening = False
+        self.undo_btn.set_visible(undo)
         self._set_class(cls)
         self.status.set_text(title)
         self.timer.hide()

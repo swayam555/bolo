@@ -107,7 +107,30 @@ Open Bolo's window (right-click the floating button, or **Bolo Settings** in the
 - Add **names and jargon** you use (your name, your company, "Kubernetes"). Bolo listens for them.
 - Add **replacements** for words it keeps getting wrong: *wrong → right*, for example `this board → Bolo`.
 
+**Bolo learns your words.** When you fix a word in the editor (click a word in the pop-up, or ✎), Bolo remembers
+the right spelling and tells the recogniser about it from the next dictation on. Fix the same mistake twice
+(`cloud and cold → Claude Code`) and Bolo corrects it by itself. You can also teach words from a terminal:
+`bolo learn Shreya`, or `bolo learn "cloud code=Claude Code"`. A built-in pack spells common tech and brand
+words (GitHub, WhatsApp, LinkedIn, UPI, PhonePe…) right; turn it off in Settings.
+
+**Undo.** The ↶ button on the result pop-up (or `bolo undo`) erases what was just typed; `bolo undo raw` swaps it for
+the untouched transcript. It works for 5 minutes after a dictation, and not for one that ended with Enter.
+
 **Snippets.** Say a trigger, get the full text: say "my address" and Bolo types your whole address.
+
+## Online engines and privacy
+
+| Engine | Set with | Notes |
+| --- | --- | --- |
+| Groq (default) | `bolo key gsk_…` | Whisper large-v3 plus an LLM step |
+| Google Gemini | `bolo key gemini KEY`, then `bolo engine gemini` | One request, fastest. **Google may use free-tier audio and text to improve its products.** Free tier: 3 requests/min per model |
+| Off | Settings → Online accuracy | Everything stays on this computer |
+
+## Screenshots
+
+GNOME cannot leave one window out of a screenshot, so Bolo hides its own button and windows while one is taken.
+`bolo screenshot` (or `bolo screenshot screen`) does it; if you use Kunji, its screenshot shortcut asks Bolo to hide.
+Turn it off with `hide_in_screenshots` in the config.
 
 ## Styles
 

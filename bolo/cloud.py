@@ -71,6 +71,8 @@ def wav_bytes(audio, rate=16000):
 
 
 class Cloud:
+    name = "Groq"
+
     def __init__(self, key=None, timeout=15):
         self.key = key or load_key()
         self.timeout = timeout
@@ -79,13 +81,19 @@ class Cloud:
         self.calls = 0
 
     @property
+    def base(self):
+        return API
+
+    def auth(self):
+        return {"Authorization": f"Bearer {self.key}"}
+
+    @property
     def available(self):
         return bool(self.key) and time.time() >= self.blocked_until
 
     def _request(self, path, body, content_type):
-        req = urllib.request.Request(API + path, data=body, method="POST", headers={
-            "Authorization": f"Bearer {self.key}", "Content-Type": content_type,
-            "User-Agent": "bolo-dictation"})
+        req = urllib.request.Request(self.base + path, data=body, method="POST", headers={
+            **self.auth(), "Content-Type": content_type, "User-Agent": "bolo-dictation"})
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
                 self.calls += 1
@@ -100,7 +108,7 @@ class Cloud:
                 self.last_error = "free limit reached; using offline for now"
             elif e.code in (401, 403):
                 self.blocked_until = time.time() + 3600
-                self.last_error = "the Groq key was refused"
+                self.last_error = f"the {self.name} key was refused"
             else:
                 self.last_error = f"HTTP {e.code}: {detail}"
         except (urllib.error.URLError, TimeoutError, OSError) as e:
@@ -175,3 +183,102 @@ def plausible(source, out):
         return False
     n, m = len(source.split()), len(out.split())
     return 0.6 * n - 1 <= m <= 1.5 * n + 2
+
+
+
+GEMINI_API = os.environ.get("BOLO_GEMINI_API", "https://generativelanguage.googleapis.com/v1beta")
+# Tried in order; a model Google retires answers 404 and the next one is used.
+GEMINI_MODELS = ["gemini-3.5-transcribe", "gemini-3.5-flash", "gemini-3.8-flash"]
+GEMINI_KEY_FILE = CONFIG_DIR / "gemini.key"
+GEMINI_PROMPT = (
+    "Transcribe this speech exactly as spoken, word for word. The speaker mixes Hindi and English (Hinglish). "
+    "Write Hindi words in Roman letters using simple chat spelling (kya, nahi, hai, mujhe, chahiye) and English "
+    "words in normal English spelling. Never translate, summarise, answer or add anything. Add normal "
+    "punctuation. Output only the transcript. If there is no speech, output nothing.")
+
+
+def load_gemini_key():
+    key = os.environ.get("BOLO_GEMINI_KEY", "").strip()
+    if not key:
+        try:
+            key = GEMINI_KEY_FILE.read_text().strip()
+        except OSError:
+            key = ""
+    return key or None
+
+
+def save_gemini_key(key):
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    key = (key or "").strip()
+    if not key:
+        GEMINI_KEY_FILE.unlink(missing_ok=True)
+        return
+    fd = os.open(GEMINI_KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(key + "\n")
+
+
+class Gemini(Cloud):
+    """Google Gemini free tier. One request turns the audio straight into Roman-letter Hinglish
+    (no separate formatting step). Google says it may use free-tier content to improve its
+    products, so the Settings page warns about it and Groq stays the default."""
+    name = "Google"
+    group_s = 50.0       # seconds of speech per request: the free tier allows only 3 requests a minute per model
+
+    @property
+    def base(self):
+        return GEMINI_API
+
+    def __init__(self, key=None, timeout=30):
+        super().__init__(key or load_gemini_key(), timeout)
+        self.model = GEMINI_MODELS[0]
+        self.model_blocked = {}          # model -> time its per-minute limit ends (limits are per model)
+
+    def auth(self):
+        return {"x-goog-api-key": self.key}
+
+    def direct(self, audio, words=None, previous=None):
+        """Finished Hinglish text for `audio`, or None."""
+        if not self.available or audio is None:
+            return None
+        import base64
+        text = GEMINI_PROMPT
+        if words:
+            text += f" Names and words the speaker may use: {', '.join(words)[:400]}."
+        if previous:
+            text += f" The text just before this clip (context only, do not repeat it): {previous[-200:]}"
+        body = json.dumps({"contents": [{"parts": [
+            {"text": text},
+            {"inline_data": {"mime_type": "audio/wav", "data": base64.b64encode(wav_bytes(audio)).decode()}}]}],
+            "generationConfig": {"temperature": 0}}).encode()
+        r = None
+        for model in GEMINI_MODELS[GEMINI_MODELS.index(self.model):] + GEMINI_MODELS[:GEMINI_MODELS.index(self.model)]:
+            if self.model_blocked.get(model, 0) > time.time():
+                continue
+            r = self._request(f"/models/{model}:generateContent", body, "application/json")
+            if r is not None:
+                self.model = model
+                break
+            if self.last_error and self.last_error.startswith("HTTP 404"):
+                self.last_error = None       # model retired: try the next one
+                continue
+            if self.last_error and self.last_error.startswith("free limit"):
+                # this model's per-minute limit: another model has its own
+                self.model_blocked[model] = self.blocked_until
+                self.blocked_until = 0.0
+                continue
+            break
+        else:
+            live = [t for t in self.model_blocked.values() if t > time.time()]
+            if live:
+                self.blocked_until = min(live)
+                self.last_error = "free limit reached; using offline for now"
+        if not r:
+            return None
+        try:
+            parts = r["candidates"][0]["content"]["parts"]
+            out = "".join(p.get("text", "") for p in parts).strip()
+        except (KeyError, IndexError, TypeError):
+            return None
+        out = out.strip('"').strip()
+        return out or None

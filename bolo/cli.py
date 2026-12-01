@@ -14,6 +14,10 @@ USAGE = """Bolo: voice typing for Linux (Hindi/English → English letters)
   bolo start | stop    explicit start / stop
   bolo cancel          stop without typing anything
   bolo edit            stop and open the text in the editor (fix words, then Insert)
+  bolo undo [raw]      erase the last dictation (raw: replace it with the untouched transcript)
+  bolo learn WORD      teach a word (names, brands); WRONG=RIGHT teaches a correction
+  bolo screenshot [screen]  take a screenshot with Bolo's button and windows hidden (--out FILE)
+  bolo stealth on|off  hide / show Bolo's windows (for other programs' screenshots)
   bolo hub [page]      open the window (home, dictionary, snippets, style, settings); hub close: close it
   bolo bubble on|off    show or hide the floating button
   bolo status          show state as JSON
@@ -22,6 +26,8 @@ USAGE = """Bolo: voice typing for Linux (Hindi/English → English letters)
   bolo hotkey [ACCEL]  set the global shortcut (default <Control><Super>space)
   bolo setup [--lite]  download the speech models in the terminal (the app also asks on first run)
   bolo key [KEY]       save a free Groq key for the online engine (no KEY: remove it)
+  bolo key gemini [K]  save a free Google Gemini key (Google may use free-tier audio to improve its products)
+  bolo engine [NAME]   show or set the online engine: groq (default) or gemini
 """
 
 
@@ -131,6 +137,22 @@ def main(argv=None):
                 cfg.save()
             desktop.install_menu_entries()
         return rc
+    if cmd == "screenshot":
+        from . import shot
+        return shot.run(argv[1:], lambda c: send(c, 5) if running() else {}, running)
+    if cmd == "engine":
+        from .config import Config
+        cfg = Config()
+        if len(argv) > 1 and argv[1] in ("groq", "gemini"):
+            cfg["online_engine"] = argv[1]
+            cfg.save()
+        print(f"Online engine: {cfg['online_engine']} (restart Bolo to apply: bolo quit)")
+        return 0
+    if cmd == "key" and len(argv) > 1 and argv[1] == "gemini":
+        from . import cloud
+        cloud.save_gemini_key(argv[2] if len(argv) > 2 else "")
+        print("Gemini key saved." if cloud.load_gemini_key() else "Gemini key removed.")
+        return 0
     if cmd == "key":
         from . import cloud
         cloud.save_key(argv[1] if len(argv) > 1 else "")
@@ -148,7 +170,7 @@ def main(argv=None):
         print(msg)
         return 0 if ok else 1
     if not running():
-        if cmd in ("status", "quit", "stop", "cancel", "edit"):
+        if cmd in ("status", "quit", "stop", "cancel", "edit", "undo", "stealth"):
             print(json.dumps({"ok": False, "state": "not running"}))
             return 1 if cmd == "status" else 0
         from . import models

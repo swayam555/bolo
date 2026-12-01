@@ -19,6 +19,9 @@ DEFAULTS = {
     # Online engine: Whisper large-v3 + an LLM on Groq's free tier, when a key is saved
     # (Settings, or ~/.config/bolo/groq.key). On real recordings ~10% fewer wrong words for Hindi/Hinglish; uses less CPU; falls back to offline.
     "online": True,
+    # Which online engine: "groq" (Whisper large-v3 + LLM) or "gemini" (Google free tier: Google may
+    # use free-tier audio to improve its products, so it is opt-in).
+    "online_engine": "groq",
     # Speech model: "swift" (whisper-base Hinglish fine-tune, fast on CPU).
     "model": "swift",
     # Re-does clearly English sentences with an English model: much better on Indian-accented
@@ -30,6 +33,8 @@ DEFAULTS = {
     "cpu_threads": max(2, min(8, (os.cpu_count() or 4) // 2)),
     # Style, like Wispr Flow's styles: formal | casual | very_casual
     "style": "casual",
+    "hide_in_screenshots": True,  # Bolo's button and windows are left out of screenshots (see shot.py)
+    "builtin_terms": True,        # tech/brand spelling pack (GitHub, WhatsApp, UPI...) in vocab.py
     # Rewrite scholarly romanisation (mainne, kyonki, nahin) into chat spelling (maine, kyunki, nahi).
     "casual_spelling": True,
     "remove_fillers": True,

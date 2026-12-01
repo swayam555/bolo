@@ -76,11 +76,18 @@ def test_hindi_goes_to_whisper_then_llm(t, fake):
 
 
 def test_english_skips_the_llm(t, fake):
-    fake.asr_text = "Hello everyone, the build is ready for testing."
+    fake.asr_text = "Hey, can you send me the report by tomorrow evening? Thank you!"
     s, final = stream(t, C.Cloud("k"), "english.wav")
     assert fake.paths() == ["transcriptions"]
     assert fake.requests[0][1]["language"] == "en"
-    assert final == "Hello everyone, the build is ready for testing."
+    assert final == "Hey, can you send me the report by tomorrow evening? Thank you!"
+
+
+def test_online_text_that_ignores_the_audio_is_dropped(t, fake):
+    """The offline model heard a report request; an online reply about a build is not that speech."""
+    fake.asr_text = "Hello everyone, the build is ready for testing."
+    s, final = stream(t, C.Cloud("k"), "english.wav")
+    assert "report" in final.lower() and "build" not in final.lower()
 
 
 def test_bad_llm_reply_is_romanised_locally(t, fake):
@@ -161,3 +168,94 @@ def test_model_download_retries_a_network_hiccup(tmp_path, monkeypatch):
     monkeypatch.setattr(models.urllib.request, "urlopen", urlopen)
     dest = models.download("fake", models_dir=tmp_path)
     assert (dest / "model.bin").read_bytes() == data and len(calls) == 2
+
+
+# ---- Google Gemini engine -------------------------------------------------------------------
+from fake_gemini import FakeGemini  # noqa: E402
+
+
+@pytest.fixture()
+def gem(monkeypatch):
+    f = FakeGemini()
+    monkeypatch.setattr(C, "GEMINI_API", f.url)
+    yield f
+    f.close()
+
+
+def test_gemini_is_one_request_with_the_key_in_a_header(t, gem):
+    gem.text = "Tum kya kar rahe ho?"
+    s, final = stream(t, C.Gemini("gk_secret"), "tum.wav", words=["Bolo"])
+    assert final == "Tum kya kar rahe ho?"
+    assert len(gem.requests) == 1, "one request, no separate formatting call"
+    path, body, key = gem.requests[0]
+    assert path.startswith("/v1beta/models/gemini-3.5-transcribe:generateContent")
+    assert key == "gk_secret" and "gk_secret" not in path, "the key must never be in the URL"
+    parts = body["contents"][0]["parts"]
+    assert "Roman letters" in parts[0]["text"] and "Bolo" in parts[0]["text"]
+    assert parts[1]["inline_data"]["mime_type"] == "audio/wav"
+    assert s.cloud_used == 1 and s.cloud_failed == 0
+
+
+def test_gemini_devanagari_reply_is_romanised(t, gem):
+    gem.text = "तुम क्या कर रहे हो"
+    _, final = stream(t, C.Gemini("k"), "tum.wav")
+    assert final.lower().split()[:3] == ["tum", "kya", "kar"]
+
+
+def test_gemini_retired_model_falls_through_to_the_next(t, gem):
+    gem.gone = {"gemini-3.5-transcribe"}
+    g = C.Gemini("k")
+    _, final = stream(t, g, "tum.wav")
+    assert final == "Tum kya kar rahe ho?"
+    assert gem.models()[:2] == ["gemini-3.5-transcribe", "gemini-3.5-flash"] and g.model == "gemini-3.5-flash"
+
+
+@pytest.mark.parametrize("status", [429, 401, 500])
+def test_gemini_failures_use_offline_text(t, gem, status):
+    gem.status = status
+    g = C.Gemini("k")
+    s, final = stream(t, g, "tum.wav")
+    assert final.lower() == "tum kya kar rahe ho?" and s.cloud_failed >= 1
+    if status in (429, 401):
+        assert not g.available, "paused after a limit or refused key"
+
+
+def test_gemini_reply_that_ignores_the_audio_is_dropped(t, gem):
+    gem.text = "Hello everyone, the quarterly build is ready for testing today."
+    _, final = stream(t, C.Gemini("k"), "tum.wav")
+    assert "build" not in final.lower()
+
+
+def test_gemini_key_file_is_private(tmp_path, monkeypatch):
+    monkeypatch.setattr(C, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(C, "GEMINI_KEY_FILE", tmp_path / "gemini.key")
+    monkeypatch.delenv("BOLO_GEMINI_KEY", raising=False)
+    C.save_gemini_key(" AIza_test ")
+    assert C.load_gemini_key() == "AIza_test"
+    assert (tmp_path / "gemini.key").stat().st_mode & 0o077 == 0
+    C.save_gemini_key("")
+    assert C.load_gemini_key() is None
+
+
+def test_gemini_limit_on_one_model_moves_to_the_next(gem):
+    """The free tier's per-minute limit is per model, so a limited model must not stop dictation."""
+    import numpy as np
+    g = C.Gemini("k")
+    audio = np.zeros(RATE, np.float32)
+    gem.gone = set()
+    gem.status = 429
+    assert g.direct(audio) is None and g.last_error.startswith("free limit")
+    assert gem.models() == ["gemini-3.5-transcribe", "gemini-3.5-flash", "gemini-3.8-flash"], "tried every model once"
+    assert not g.available, "all models limited: paused, so dictation falls back to offline"
+    # one model recovers: only that one is used and the engine resumes
+    g.blocked_until = 0.0
+    g.model_blocked = {"gemini-3.5-transcribe": 0, "gemini-3.5-flash": time.time() + 60, "gemini-3.8-flash": time.time() + 60}
+    gem.status = 200
+    gem.requests.clear()
+    assert g.direct(audio) == "Tum kya kar rahe ho?" and gem.models() == ["gemini-3.5-transcribe"]
+
+
+def test_gemini_groups_are_long_to_fit_three_requests_a_minute(t):
+    s = StreamingSession(t, cloud=C.Gemini("k"))
+    assert s.cloud_min >= 45
+    assert StreamingSession(t, cloud=C.Cloud("k")).cloud_min == StreamingSession.CLOUD_MIN

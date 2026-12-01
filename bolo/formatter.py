@@ -266,6 +266,16 @@ def tidy(text):
     return text.strip(" \t")
 
 
+_BUILTIN = []
+
+
+def _builtin_entries():
+    if not _BUILTIN:
+        from .vocab import PACK_FIXES
+        _BUILTIN.extend({"id": None, "phrase": k, "replacement": v} for k, v in PACK_FIXES.items())
+    return _BUILTIN
+
+
 def format_text(raw, cfg, dictionary=(), snippets=()):
     text = " ".join(raw.split())
     press_enter = False
@@ -285,6 +295,9 @@ def format_text(raw, cfg, dictionary=(), snippets=()):
     text = tidy(text)
     text = apply_style(text, cfg.get("style", "casual"))
     used = []
+    if cfg.get("builtin_terms", True):
+        text = apply_entries(text, _builtin_entries(), used)
+        used[:] = [i for i in used if i is not None]
     text = apply_entries(text, dictionary, used)
     # A snippet said on its own replaces the whole thing, punctuation included.
     bare = re.sub(r"[^\w\s]", "", text).strip().lower()
