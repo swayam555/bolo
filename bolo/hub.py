@@ -61,7 +61,7 @@ class Hub:
         prov.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.win = w = Gtk.Window(title="Bolo")
+        self.win = w = Gtk.Window(title="Janeman AI")
         w.set_wmclass("bolo-hub", "Bolo-hub")
         w.set_icon_name("audio-input-microphone")
         w.set_default_size(820, 580)
@@ -78,6 +78,7 @@ class Hub:
         self.stack.add_titled(self._home(), "home", "Home")
         self.stack.add_titled(self._entries(False), "dictionary", "Dictionary")
         self.stack.add_titled(self._entries(True), "snippets", "Snippets")
+        self.stack.add_titled(self._read_aloud(), "read", "Read aloud")
         self.stack.add_titled(self._style(), "style", "Style")
         self.stack.add_titled(self._settings(), "settings", "Settings")
 
@@ -96,7 +97,7 @@ class Hub:
     # Home
     def _home(self):
         p = _page()
-        p.pack_start(_title("Bolo", f"Press {hotkey.pretty(self.app.cfg['hotkey'])} or click the Bolo icon, "
+        p.pack_start(_title("Janeman AI", f"Press {hotkey.pretty(self.app.cfg['hotkey'])} or click the Janeman AI icon, "
                                     "speak, then press it again (or ✓). Hindi comes out in English letters."),
                      False, False, 0)
         stats = Gtk.Box(spacing=10)
@@ -185,7 +186,7 @@ class Hub:
                                             "Example: say “my email” → your email address."), False, False, 0)
             a_ph, b_ph = "Trigger, e.g. my email", "Text to insert"
         else:
-            p.pack_start(_title("Dictionary", "Names and jargon Bolo should recognise. "
+            p.pack_start(_title("Dictionary", "Names and jargon Janeman AI should recognise. "
                                               "Add a replacement to fix a word it keeps getting wrong "
                                               "(e.g. “cooper netes” → “Kubernetes”)."), False, False, 0)
             a_ph, b_ph = "Word or phrase", "Replace with (optional)"
@@ -302,6 +303,105 @@ class Hub:
         row.pack_start(sw, False, False, 0)
         return row
 
+    # Read aloud
+    def _read_aloud(self):
+        from .speech import SPEEDS, VOICES, KokoroVoice
+        p = _page()
+        cfg = self.app.cfg
+        p.pack_start(_title("Read aloud", f"Copy any text (a Claude or ChatGPT answer, an article) and press "
+                                          f"{hotkey.pretty(cfg['read_hotkey'])}: Janeman AI reads it to you in an Indian "
+                                          "accent. Press it again to pause. Or paste text below."), False, False, 0)
+        self.read_view = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, left_margin=8, right_margin=8,
+                                      top_margin=6, bottom_margin=6)
+        sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sc.set_min_content_height(170)
+        sc.set_shadow_type(Gtk.ShadowType.IN)
+        sc.add(self.read_view)
+        p.pack_start(sc, True, True, 0)
+        row = Gtk.Box(spacing=8)
+        self.read_btn = Gtk.Button(label="🔊  Read this")
+        self.read_btn.get_style_context().add_class("suggested-action")
+
+        def read_pasted(*_):
+            b = self.read_view.get_buffer()
+            text = b.get_text(b.get_start_iter(), b.get_end_iter(), False)
+            r = self.app.get_reader().read(text)
+            self.read_msg.set_text("" if r.get("ok") else "Paste some text first.")
+        self.read_btn.connect("clicked", read_pasted)
+        clip = Gtk.Button(label="📋  Read what I copied")
+        clip.connect("clicked", lambda *_: self.app.get_reader().read_clipboard())
+        clear = Gtk.Button(label="Clear")
+        clear.connect("clicked", lambda *_: self.read_view.get_buffer().set_text(""))
+        row.pack_start(self.read_btn, False, False, 0)
+        row.pack_start(clip, False, False, 0)
+        row.pack_start(clear, False, False, 0)
+        self.read_msg = Gtk.Label(xalign=0)
+        self.read_msg.get_style_context().add_class("hist-meta")
+        row.pack_start(self.read_msg, False, False, 0)
+        p.pack_start(row, False, False, 0)
+
+        grid = Gtk.Grid(column_spacing=14, row_spacing=12)
+        voice = Gtk.ComboBoxText()
+        offline_ok = KokoroVoice.available()
+        for k, (eng, _n, label, *_o) in VOICES.items():
+            voice.append(k, label + ("" if eng != "kokoro" or offline_ok else " — run: bolo setup --voice"))
+        voice.set_active_id(cfg["read_voice"] if cfg["read_voice"] in VOICES else "janeman")
+        note = Gtk.Label(xalign=0, wrap=True, max_width_chars=60)
+        note.get_style_context().add_class("hist-meta")
+
+        def voice_note(c):
+            online = VOICES.get(c.get_active_id(), VOICES["janeman"])[0] == "edge"
+            note.set_text("Online voices are free and need no key, but the text is sent to Microsoft's read-aloud "
+                          "service. Pick an offline voice for confidential text." + (
+                              " If the internet is down, Janeman AI switches to the offline voice." if offline_ok else "")
+                          if online else "Offline: the text never leaves this computer. Starts in about a second; "
+                          "above ~1.5× it may pause briefly to catch up.")
+        voice.connect("changed", lambda c: (self.app.set_option("read_voice", c.get_active_id()), voice_note(c)))
+        voice_note(voice)
+        grid.attach(Gtk.Label(label="Voice", xalign=0), 0, 0, 1, 1)
+        grid.attach(voice, 1, 0, 1, 1)
+        grid.attach(note, 1, 1, 1, 1)
+        speed = Gtk.ComboBoxText()
+        for v in SPEEDS:
+            speed.append(str(v), f"{v:g}×")
+        cur = min(SPEEDS, key=lambda v: abs(v - float(cfg["read_speed"])))
+        speed.set_active_id(str(cur))
+
+        def set_speed(c):
+            v = float(c.get_active_id())
+            self.app.set_option("read_speed", v)
+            if self.app.reader:
+                self.app.reader.player.set_speed(v)
+        speed.connect("changed", set_speed)
+        grid.attach(Gtk.Label(label="Speed", xalign=0), 0, 2, 1, 1)
+        grid.attach(speed, 1, 2, 1, 1)
+        hk = Gtk.Box(spacing=6)
+        entry = Gtk.Entry(text=cfg["read_hotkey"], width_chars=24)
+        apply = Gtk.Button(label="Apply")
+        msg = Gtk.Label(xalign=0)
+        msg.get_style_context().add_class("hist-meta")
+
+        def apply_hk(*_):
+            ok, m = hotkey.install_read(entry.get_text().strip())
+            msg.set_text(m)
+            if ok:
+                self.app.set_option("read_hotkey", entry.get_text().strip())
+        apply.connect("clicked", apply_hk)
+        hk.pack_start(entry, False, False, 0)
+        hk.pack_start(apply, False, False, 0)
+        grid.attach(Gtk.Label(label="Shortcut", xalign=0), 0, 3, 1, 1)
+        grid.attach(hk, 1, 3, 1, 1)
+        grid.attach(msg, 1, 4, 1, 1)
+        p.pack_start(grid, False, False, 0)
+        tips = Gtk.Label(xalign=0, label=(
+            "In the player: ⟲ 5 / 5 ⟳ jump 5 seconds, ⏮ ⏭ go by sentence, − / + change speed (0.5× to 2.5×, "
+            "the voice keeps its pitch),\nclick any sentence to start there, drag the ⠿ row to move the player. "
+            "Code blocks are skipped; links are read as their site name."))
+        tips.get_style_context().add_class("hist-meta")
+        p.pack_start(tips, False, False, 0)
+        _lock_scroll(p)
+        return p
+
     # Settings
     def _settings(self):
         p = _page()
@@ -367,7 +467,7 @@ class Hub:
         def save_key(*_):
             cloud.save_key(self.key_entry.get_text())
             self.key_msg.set_text("Saved. Next dictation uses the online engine." if cloud.load_key()
-                                  else "Key removed. Bolo works offline.")
+                                  else "Key removed. Janeman AI works offline.")
         key_btn.connect("clicked", save_key)
         kb.pack_start(self.key_entry, False, False, 0)
         kb.pack_start(key_btn, False, False, 0)
@@ -433,7 +533,7 @@ class Hub:
         auto.connect("value-changed", lambda s: self.app.set_option("auto_stop_silence", int(s.get_value())))
         add("Auto-stop after silence (s, 0 = off)", auto)
 
-        for key, label in (("bubble", "Floating Bolo button"),
+        for key, label in (("bubble", "Floating Janeman AI button"),
                            ("ignore_background", "Ignore background voices (people nearby, TV)"),
                            ("sounds", "Start/stop sounds"),
                            ("live_preview", "Live text while speaking"),

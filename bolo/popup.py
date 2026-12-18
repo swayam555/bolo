@@ -64,7 +64,7 @@ class Popup:
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.win = w = Gtk.Window(type=Gtk.WindowType.POPUP)
         w.set_name("bolo-bar")
-        w.set_title("Bolo")
+        w.set_title("Janeman AI")
         w.set_wmclass("bolo-bar", "Bolo-bar")
         visual = w.get_screen().get_rgba_visual()
         if visual:

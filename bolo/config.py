@@ -58,6 +58,12 @@ DEFAULTS = {
     # Floating button (tap to speak, drag anywhere); its last position
     "bubble": True,
     "bubble_pos": None,
+    # Read aloud (bolo read / Ctrl+Super+R): speaks copied text in an Indian accent.
+    # janeman | professional | neerja | ... (online Microsoft voices, no key) | offline-f | offline-m (Kokoro)
+    "read_voice": "janeman",
+    "read_speed": 2.0,               # 0.5 – 2.5, pitch stays natural
+    "read_hotkey": "<Control><Super>r",
+    "reader_pos": None,
 }
 
 

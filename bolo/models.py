@@ -57,11 +57,19 @@ CATALOG = {
             "tokenizer.json": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566",
             "vocabulary.json": "5ad28279db5e546349708b9a74736e2c018737ac5a600f1048f1f26c99b85b47",
         }, "mb": 465, "bytes": 487097397},
+    # Read-aloud offline voice: Kokoro-82M (Apache-2.0), int8 ONNX from the kokoro-onnx project.
+    "kokoro": {
+        "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/{file}",
+        "about": "Offline read-aloud voice (Kokoro-82M, Apache-2.0)",
+        "files": {
+            "kokoro-v1.0.int8.onnx": "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb",
+            "voices-v1.0.bin": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
+        }, "mb": 115, "bytes": 120575669},
 }
 
 # "standard": best offline accuracy. "lite": the Hinglish model only, for people who use
 # the online engine (or have little disk/RAM); English/Hindi re-checks are then off.
-PLANS = {"standard": ["swift", "small.en", "small-hindi"], "lite": ["swift"]}
+PLANS = {"standard": ["swift", "small.en", "small-hindi"], "lite": ["swift"], "voice": ["kokoro"]}
 
 
 def installed(name, models_dir=None):
@@ -83,7 +91,8 @@ def download(name, progress=None, models_dir=None, base=HF):
     total, done = spec["bytes"], 0
     try:
         for fname, sha in spec["files"].items():
-            url = base.format(repo=spec["repo"], rev=spec["rev"], file=fname)
+            tmpl = spec["url"] if "url" in spec and base == HF else base
+            url = tmpl.format(repo=spec.get("repo", name), rev=spec.get("rev", ""), file=fname)
             for attempt in range(4):        # networks hiccup (DNS, Wi-Fi): retry before giving up
                 h, got = hashlib.sha256(), 0
                 try:

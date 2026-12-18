@@ -47,8 +47,8 @@ Hovering over a finished result keeps it open.
 
 ### The floating button
 
-Tap it to start or stop. Drag it anywhere; it stays where you leave it. Right-click it to open Bolo's window
-(history, dictionary, settings). Turn it off in Settings → *Floating Bolo button*.
+Tap it to start or stop. Drag it anywhere; it stays where you leave it. Right-click it for a menu: *Read copied text
+aloud*, *Show the player*, or *Open Bolo* (history, dictionary, settings). Turn it off in Settings → *Floating Bolo button*.
 
 ## Fixing text before it's typed
 
@@ -126,10 +126,57 @@ the untouched transcript. It works for 5 minutes after a dictation, and not for 
 | Google Gemini | `bolo key gemini KEY`, then `bolo engine gemini` | One request, fastest. **Google may use free-tier audio and text to improve its products.** Free tier: 3 requests/min per model |
 | Off | Settings → Online accuracy | Everything stays on this computer |
 
+## Read aloud
+
+Bolo can also do the opposite of dictation: it reads text to you, in an Indian accent, like an audiobook. Useful for
+long AI answers: listen at 1.5× or 2× while your eyes follow the text.
+
+1. Copy the text (Ctrl+C, or the copy button under a Claude/ChatGPT answer).
+2. Press **Ctrl+Super+R**. The player appears and starts reading. Press it again to pause or resume; copy something
+   new and press it to start over with the new text.
+
+Other ways in: right-click the floating button → *Read copied text aloud*; the 📋 button in the player; Bolo's window →
+*Read aloud* (paste text and press *Read this*); or the terminal: `bolo read` (clipboard), `bolo read notes.md`,
+`some-command | bolo read -`, `bolo read --text "hello"`.
+
+The player floats above other windows and never takes the keyboard from the app you are in. Drag it by its top row.
+
+| Control | What it does |
+| --- | --- |
+| ⏸ / ▶ | Pause / play (↻ at the end starts again) |
+| ⟲ 5 · 5 ⟳ | Back / forward 5 seconds |
+| ⏮ · ⏭ | Start of this sentence (press twice: the one before) / next sentence |
+| − · + | Speed 0.5×, 0.75×, 1×, 1.25×, 1.5×, 1.75×, 2×, 2.25×, 2.5×. The voice keeps its normal pitch. Remembered. |
+| Click a sentence | Start reading from there |
+| Bar | Click or drag to jump; the lighter part is audio already prepared |
+| 📋 | Read what is on the clipboard now |
+| ✕ | Stop and close |
+
+From the terminal: `bolo player pause|play|toggle|back [S]|forward [S]|faster|slower|speed 1.75|next|prev|close|status`.
+
+**What is read.** Markdown is cleaned up: headings and list items get a pause, `**bold**` and `code` marks are dropped,
+tables are read row by row, links are read by their text and bare URLs as "link to github.com", emoji are skipped, and
+code blocks are announced ("bash code, 12 lines, skipped") instead of being read symbol by symbol. Hindi in Devanagari is
+read by a Hindi voice; Hinglish in English letters is read by the Indian English voice.
+
+**Voices** (Bolo window → *Read aloud*, or `bolo voice NAME`):
+
+| Voice | | |
+| --- | --- | --- |
+| `neerja` (default) | Indian English, female | Online, free, no key. Best quality; Hinglish reads naturally |
+| `prabhat` | Indian English, male | Online, free, no key |
+| `offline-f`, `offline-m` | Kokoro-82M with its Hindi voices | Nothing leaves the computer. Download once: `bolo setup --voice` (115 MB). About 1.7× faster than real time on a laptop CPU, so above ~1.5× the player may pause briefly to catch up. Romanised Hinglish sounds less natural |
+
+The online voices are Microsoft's read-aloud service (the one Edge uses): **the text is sent to Microsoft**. Use an
+offline voice for confidential text. If the internet is down and the offline voice is installed, Bolo switches to it
+by itself and says so in the player.
+
+Change the shortcut in Bolo's window → *Read aloud*, or `bolo hotkey read '<Control><Alt>r'`.
+
 ## Screenshots
 
 GNOME cannot leave one window out of a screenshot, so Bolo hides its own button and windows while one is taken.
-`bolo screenshot` (or `bolo screenshot screen`) does it; if you use Kunji, its screenshot shortcut asks Bolo to hide.
+The read-aloud player is hidden too. `bolo screenshot` (or `bolo screenshot screen`) does it; if you use Kunji, its screenshot shortcut asks Bolo to hide.
 Turn it off with `hide_in_screenshots` in the config.
 
 ## Styles

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Bolo Settings
-Comment=History, dictionary, snippets, style and settings for Bolo voice typing
+Name=Janeman AI Settings
+Comment=History, dictionary, snippets, style and settings for Janeman AI voice typing
 Exec=@BIN@ hub
 Icon=@ICON@
 Terminal=false

@@ -45,7 +45,7 @@ Section: utils
 Priority: optional
 Architecture: all
 Installed-Size: $((SIZE + 350000))
-Depends: python3 (>= 3.10), python3-venv, python3-gi, gir1.2-gtk-3.0, pipewire-bin | alsa-utils, ca-certificates
+Depends: python3 (>= 3.10), python3-venv, python3-gi, gir1.2-gtk-3.0, pipewire-bin | alsa-utils, ca-certificates, gir1.2-gstreamer-1.0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
 Recommends: wl-clipboard, xdotool, gnome-settings-daemon
 Suggests: wtype
 Maintainer: Swayam <120245434+swayam555@users.noreply.github.com>

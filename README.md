@@ -38,6 +38,10 @@ works **offline** on your CPU, and can optionally use a **free online engine** (
 - **Edit by voice.** "scratch that", "delete last word", "delete the word evening", "sab hata do", "new line", "press enter".
 - **Built for Indian English.** English sentences are re-checked by an English model, which makes fewer mistakes on Indian accents.
 - **Doesn't invent words.** Silence never reaches the speech model, and background voices much quieter than yours are ignored.
+- **Read aloud (new).** Copy any text (a Claude or ChatGPT answer, an article) and press **Ctrl+Super+R**: Bolo reads it
+  to you in an **Indian accent**, like an audiobook, in a floating player. Speed 0.5× to 2.5× (the voice keeps its pitch),
+  ⟲ 5 s / 5 s ⟳, sentence by sentence, and the sentence being read is highlighted so you can follow along.
+  Free, no key: Microsoft's Indian English voices online, or Kokoro offline.
 - **Wispr Flow-style extras:** history with search, a personal dictionary ("wrong → right" fixes), text snippets, three
   writing styles and filler-word removal.
 
@@ -114,6 +118,10 @@ Online mostly helps Hindi and Hinglish. Its other benefit is that your laptop do
 [Groq](https://groq.com) for transcription (Whisper large-v3) and formatting (gpt-oss-120b), under
 [Groq's terms](https://groq.com/terms-of-use/). The live preview always stays on your computer.
 
+**Read aloud:** with the online voices (default) the text you ask Bolo to read is sent to Microsoft's read-aloud service
+(the one the Edge browser uses). Pick an offline voice (`bolo voice offline-f`, after `bolo setup --voice`) for
+confidential text: then nothing leaves the computer.
+
 Turn the online engine off in Settings, or remove the key with `bolo key`. History is stored only on your computer and
 can be cleared in the app.
 
@@ -138,11 +146,15 @@ can be cleared in the app.
   - [Collabora whisper-small-hindi](https://huggingface.co/collabora/faster-whisper-small-hindi) (CC-BY-4.0)
 - **Engine:** [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and [Silero VAD](https://github.com/snakers4/silero-vad).
 - **Online (optional):** [Groq](https://groq.com).
+- **Read aloud:** [edge-tts](https://github.com/rany2/edge-tts) (LGPL-3.0) for Microsoft's online voices;
+  [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) via [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx)
+  (MIT) with [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0, installed as a separate package) offline;
+  GStreamer `scaletempo` for speed.
 - **English word list:** SCOWL (see `bolo/assets/english-words.LICENSE`).
 - **Ideas from:** [Handy](https://github.com/cjpais/Handy), [OpenWhispr](https://github.com/OpenWhispr/openwhispr), [VoiceInk](https://github.com/Beingpax/VoiceInk)
   and [whisper_streaming](https://github.com/ufal/whisper_streaming) ([docs/RESEARCH.md](docs/RESEARCH.md)).
 
-Not affiliated with Wispr Flow, Groq or OpenAI.
+Not affiliated with Wispr Flow, Groq, Microsoft or OpenAI.
 
 ## License
 

@@ -18,12 +18,18 @@ USAGE = """Bolo: voice typing for Linux (Hindi/English → English letters)
   bolo learn WORD      teach a word (names, brands); WRONG=RIGHT teaches a correction
   bolo screenshot [screen]  take a screenshot with Bolo's button and windows hidden (--out FILE)
   bolo stealth on|off  hide / show Bolo's windows (for other programs' screenshots)
+  bolo read            read the copied text aloud (Indian accent); again: pause / resume
+  bolo read FILE | -   read a file, or text from stdin ("bolo read --text 'hello'" for a string)
+  bolo player CMD      play pause toggle back [S] forward [S] faster slower speed 0.5-2.5
+                       next prev sentence N seek S show close status
+  bolo voice [NAME]    show or set the read-aloud voice (janeman, professional, neerja, ...; no NAME lists them)
   bolo hub [page]      open the window (home, dictionary, snippets, style, settings); hub close: close it
   bolo bubble on|off    show or hide the floating button
   bolo status          show state as JSON
   bolo quit            stop the background app
   bolo transcribe F    transcribe a 16 kHz wav file and print formatted text
   bolo hotkey [ACCEL]  set the global shortcut (default <Control><Super>space)
+  bolo hotkey read [ACCEL]  set the read-aloud shortcut (default <Control><Super>r)
   bolo setup [--lite]  download the speech models in the terminal (the app also asks on first run)
   bolo key [KEY]       save a free Groq key for the online engine (no KEY: remove it)
   bolo key gemini [K]  save a free Google Gemini key (Google may use free-tier audio to improve its products)
@@ -126,6 +132,9 @@ def main(argv=None):
             raw = transcribe_file(t, load_wav(f))
             print(format_text(raw, cfg, store.entries(False), store.entries(True)).text)
         return 0
+    if cmd == "setup" and "--voice" in argv:
+        from . import models
+        return models.setup_cli("voice")
     if cmd == "setup":
         from . import desktop, models
         rc = models.setup_cli("lite" if "--lite" in argv else "standard")
@@ -158,6 +167,34 @@ def main(argv=None):
         cloud.save_key(argv[1] if len(argv) > 1 else "")
         print("Groq key saved: the online engine is on." if cloud.load_key() else "Key removed: offline only.")
         return 0
+    if cmd == "voice":
+        from .config import Config
+        from .speech import VOICES
+        cfg = Config()
+        if len(argv) > 1:
+            if argv[1] not in VOICES:
+                print("Voices: " + ", ".join(VOICES))
+                return 1
+            cfg["read_voice"] = argv[1]
+            cfg.save()
+        for k, (_e, _n, label, *_o) in VOICES.items():
+            print(("* " if k == cfg["read_voice"] else "  ") + f"{k:10} {label}")
+        if any(VOICES[k][0] == "kokoro" for k in [cfg["read_voice"]]):
+            from . import models
+            if not models.installed("kokoro"):
+                print("The offline voice is not downloaded yet: run `bolo setup --voice`.")
+        return 0
+    if cmd == "hotkey" and len(argv) > 1 and argv[1] == "read":
+        from . import hotkey
+        from .config import Config
+        cfg = Config()
+        accel = argv[2] if len(argv) > 2 else cfg["read_hotkey"]
+        ok, msg = hotkey.install_read(accel)
+        if ok:
+            cfg["read_hotkey"] = accel
+            cfg.save()
+        print(msg.replace("Shortcut set", "Read-aloud shortcut set"))
+        return 0 if ok else 1
     if cmd == "hotkey":
         from . import hotkey
         from .config import Config
@@ -169,6 +206,33 @@ def main(argv=None):
             cfg.save()
         print(msg)
         return 0 if ok else 1
+    if cmd == "read":
+        rest = argv[1:]
+        text = None
+        if rest[:1] == ["-"]:
+            text = sys.stdin.read()
+        elif rest[:1] == ["--text"]:
+            text = " ".join(rest[1:])
+        elif rest and rest[0] != "clip":
+            try:
+                with open(rest[0], encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+            except OSError as e:
+                print(f"bolo read: {e}", file=sys.stderr)
+                return 1
+        if text is not None:
+            # the socket carries one short line: hand the text over in a private file
+            import tempfile
+            d = os.path.dirname(socket_path())
+            fd, path = tempfile.mkstemp(prefix="bolo-read-", suffix=".txt", dir=d)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(text)
+            argv = ["read", "file:" + path]
+    if cmd == "player":
+        argv = ["read", *(argv[1:] or ["status"])]
+        if not running():
+            print(json.dumps({"ok": False, "state": "not running"}))
+            return 1
     if not running():
         if cmd in ("status", "quit", "stop", "cancel", "edit", "undo", "stealth"):
             print(json.dumps({"ok": False, "state": "not running"}))
@@ -184,6 +248,6 @@ def main(argv=None):
             print(f"Bolo did not start; see {DATA_DIR / 'bolo.log'}", file=sys.stderr)
             return 1
     r = send(" ".join(argv))
-    if cmd == "status" or not r.get("ok"):
+    if cmd == "status" or not r.get("ok") or (cmd == "player" and argv[1:2] == ["status"]):
         print(json.dumps(r, ensure_ascii=False, indent=1))
     return 0 if r.get("ok") else 1

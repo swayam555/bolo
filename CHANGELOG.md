@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Read aloud.** Copy text and press **Ctrl+Super+R** (or right-click the floating button): Bolo reads it in an Indian
+  accent in a floating audiobook-style player. Speed 0.5×–2.5× without the chipmunk effect (GStreamer scaletempo),
+  ⟲ 5 s / 5 s ⟳, previous/next sentence, click a sentence to jump, seek bar, the current sentence highlighted. Playback
+  starts after the first sentence while the rest is prepared in the background. Markdown (AI answers) is cleaned up
+  for listening; code blocks are announced, not read. Voices: Microsoft's free Indian English voices (Neerja, Prabhat;
+  no key; text goes to Microsoft) or offline Kokoro-82M (`bolo setup --voice`), used automatically when offline.
+  Commands: `bolo read [FILE|-|--text T]`, `bolo player …`, `bolo voice`, `bolo hotkey read`.
+  Default voice "janeman" (Swara, softer and lower), plus "professional"; Hindi (Devanagari) sentences are read by a
+  native Hindi voice; default speed 2×. The player lets go of the speakers or Bluetooth earbuds when it finishes or
+  has been paused for 3 s (an open, idle stream could leave Bluetooth earbuds silent for other apps until reconnected).
+- **Shown as "Janeman AI".** Windows, menus and launchers use the new name; the command is still `bolo`.
 - **Bolo stays out of screenshots.** `bolo screenshot [screen]` hides the floating button, pop-up, editor and settings,
   takes the shot with GNOME's tool and brings them back; `bolo stealth on|off` does just the hiding (Kunji uses it for the
   shortcut). Setting `hide_in_screenshots` (default on). Settings can no longer be changed by the mouse wheel, and a silent

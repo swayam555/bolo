@@ -31,7 +31,7 @@ class Editor:
         prov.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
-        self.win = w = Gtk.Window(title="Bolo: edit")
+        self.win = w = Gtk.Window(title="Janeman AI: edit")
         w.set_name("bolo-edit")
         w.set_wmclass("bolo-edit", "Bolo-edit")
         w.set_decorated(False)

@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Bolo
+Name=Janeman AI
 GenericName=Voice typing
 Comment=Click, speak Hindi or English, get English letters typed where your cursor is. Click again to finish.
 Exec=@BIN@ toggle
@@ -15,7 +15,7 @@ StartupWMClass=bolo-never-matches
 Actions=hub;cancel;
 
 [Desktop Action hub]
-Name=Open Bolo (history, dictionary, settings)
+Name=Open Janeman AI (history, dictionary, settings)
 Exec=@BIN@ hub
 
 [Desktop Action cancel]

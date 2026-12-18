@@ -17,7 +17,7 @@ from test_e2e import FIX, ROOT, tstate, wait, wait_for_quiet
 
 pytestmark = pytest.mark.skipif(os.environ.get("BOLO_E2E") != "1", reason="set BOLO_E2E=1")
 BIN = str(Path.home() / ".local/bin/bolo")
-KS = {"ctrl": 0xffe3, "super": 0xffeb, "space": 0x20}
+KS = {"ctrl": 0xffe3, "super": 0xffeb, "space": 0x20, "r": 0x72}
 
 
 def keys(*names):
@@ -48,7 +48,8 @@ def test_daemon(tmp_path_factory):
     subprocess.run([BIN, "quit"], capture_output=True, timeout=20)
     time.sleep(0.8)
     env = dict(os.environ, BOLO_DATA_DIR=str(tmp / "data"), BOLO_CONFIG_DIR=str(tmp / "config"),
-               BOLO_AUDIO_FILE=str(FIX / "tum.wav"), BOLO_AUDIO_SPEED="2", BOLO_AUDIO_TAIL="0.5")
+               BOLO_AUDIO_FILE=str(FIX / "tum.wav"), BOLO_AUDIO_SPEED="2", BOLO_AUDIO_TAIL="0.5",
+               BOLO_TTS_FAKE="1", BOLO_TTS_SINK="fakesink sync=true")
     subprocess.run([BIN, "ping"], env=env, capture_output=True, timeout=30)
     yield tmp
     subprocess.run([BIN, "quit"], capture_output=True, timeout=20)
@@ -92,3 +93,29 @@ def test_dock_launcher_toggles(test_daemon, target):
     assert st["last"]["status"] == "inserted", st
     time.sleep(0.4)
     assert tstate(target)["text"] == "Tum kya kar rahe ho? "
+
+
+def test_read_aloud_shortcut_reads_copied_text_then_pauses(test_daemon, target):
+    """Ctrl+Super+R (GNOME runs `bolo read`): copied text is read aloud; pressing it again pauses."""
+    from gi.repository import Gio
+    key = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/bolo-read/"
+    s = Gio.Settings.new_with_path("org.gnome.settings-daemon.plugins.media-keys.custom-keybinding", key)
+    if s.get_string("binding") != "<Control><Super>r":
+        pytest.skip("the read-aloud shortcut is not installed (bolo hotkey read)")
+    subprocess.run(["wl-copy", "The shortcut reads what you copied. And it keeps going."], timeout=5)
+    time.sleep(0.4)
+    # wl-copy itself takes focus for a moment (see inject.py); count from after it
+    assert wait(lambda: tstate(target)["focused"], 3)
+    time.sleep(0.3)
+    lost = tstate(target)["focus_lost"]
+    keys("ctrl", "super", "r")
+    rd = lambda: status().get("reader") or {}  # noqa: E731
+    st = wait(lambda: (s := rd()).get("state") == "playing" and s, 10)
+    assert st and st["highlight"] == "The shortcut reads what you copied.", rd()
+    keys("ctrl", "super", "r")
+    assert wait(lambda: rd().get("state") == "paused", 8), rd()
+    keys("ctrl", "super", "r")
+    assert wait(lambda: rd().get("state") == "playing", 8), rd()
+    assert tstate(target)["focus_lost"] == lost, "the shortcut moved keyboard focus"
+    assert tstate(target)["text"] == "", "the shortcut typed something"
+    subprocess.run([BIN, "player", "close"], capture_output=True, timeout=20)

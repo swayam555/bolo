@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Bolo (background)
+Name=Janeman AI (background)
 Comment=Loads the speech model at login so the first dictation starts instantly
 Exec=@BIN@ ping
 Icon=@ICON@

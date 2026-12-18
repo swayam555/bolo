@@ -62,7 +62,7 @@ class Bubble:
         self.image = Gtk.Image.new_from_pixbuf(self.icons["idle"])
         box.add(self.image)
         w.add(box)
-        w.set_tooltip_text("Bolo: tap to speak · drag to move · right-click for settings")
+        w.set_tooltip_text("Janeman AI: tap to speak · drag to move · right-click for the menu")
         w.connect("realize", lambda *_: w.get_window().set_cursor(
             Gdk.Cursor.new_from_name(w.get_display(), "pointer")))
 
@@ -109,7 +109,7 @@ class Bubble:
         if ev.button == 1:
             self.drag = {"rx": ev.x_root, "ry": ev.y_root, "x": self.pos[0], "y": self.pos[1], "moved": False}
         elif ev.button == 3:
-            GLib.idle_add(lambda: self.on_menu() or False)
+            self.on_menu(ev)          # the menu needs this click to open (a "trigger event")
         return True
 
     def _motion(self, _w, ev):

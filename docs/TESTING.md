@@ -162,6 +162,33 @@ Real code-mixed Hinglish (150 MUCS recordings, mostly technical tutorials): 42.2
 13. The shortcut test failed in the invisible session: gsd-media-keys asks for the keyring before running a shortcut, and the test
     bus had none, so it waited out a 25 s D-Bus timeout. The test session now runs its own keyring (shortcut to listening: 0.1 s).
 
+## Read aloud (2026-12-18)
+
+```bash
+.venv/bin/python -m pytest -q tests/test_reader.py                       # 23 tests, ~30 s, no screen, no internet
+BOLO_TTS_REAL=1 .venv/bin/python -m pytest -q tests/test_reader.py -k real  # 5 more: real voices (internet + Kokoro)
+tests/run_isolated.sh tests/test_reader_e2e.py                          # 14 tests in the invisible GNOME session
+tests/run_isolated.sh tests/test_shortcut_e2e.py                        # includes the real Ctrl+Super+R
+```
+
+- Player tests play through a real GStreamer pipeline into `fakesink sync=true`, so timing is real: at 0.5×, 1.5× and
+  2.5× the position advances at that rate (±0.15), pause holds it, ±5 s lands within 0.05 s, the end replays.
+- When the voice is slower than playback (simulated: 1 s per sentence at 2.5×) the player pauses ("loading…") and
+  resumes; it never plays past the audio that exists. Seeking beyond prepared audio waits and then goes there.
+- Pitch: the player's own output recorded at 1× and 2× with the real Neerja voice: 2× is half as long, median pitch
+  the same (266.7 vs 262.3 Hz; the threshold is 8%).
+- Intelligibility: real output transcribed back with Whisper small.en: Neerja 13.6% wrong words at 1× and at 2×, Kokoro
+  6.8% (most "errors" are names: "Swayam", "Bolo", and "48" for "forty eight"). Hinglish through the Hinglish model:
+  Neerja word-perfect; Kokoro garbles romanised Hinglish (Devanagari is fine).
+- End to end, with real pointer clicks: speed buttons (and the 0.5×/2.5× limits), pause/play, ⟲/⟳, ⏮/⏭, clicking a
+  sentence, the seek bar, dragging (position saved), 📋, the bubble's right-click menu, `bolo read` toggling, stealth,
+  close, the Read aloud page, and the real online voice to the end at 2.5×. The app being typed into never loses focus.
+- First audio: ~1.5–3 s online, ~4 s offline (model load included).
+
+Found by these tests: the bubble's menu never opened (GTK needs the right-click event to anchor a menu); `TextView`
+overrides `get_window()`; very short sentences ("Ok.") are merged into the next one, and are not merged across a
+Hindi/English script change.
+
 ## Real use
 
 The user's first real dictation (2026-10-20) was 123 s of mixed Hindi and English through the laptop mic, and it was transcribed and typed correctly.

@@ -11,7 +11,8 @@ import traceback
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk  # noqa: E402
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 from . import cloud, sounds  # noqa: E402
 from .audio import Recorder  # noqa: E402
@@ -54,7 +55,8 @@ class App:
         self.editor = Editor()
         self.edit_after, self.edit_word = False, None
         from .bubble import Bubble
-        self.bubble = Bubble(on_tap=self.toggle, on_menu=self.show_hub,
+        self.reader = None           # the read-aloud player, made on first use
+        self.bubble = Bubble(on_tap=self.toggle, on_menu=self.bubble_menu,
                              on_moved=lambda pos: self.set_option("bubble_pos", pos),
                              pos=self.cfg["bubble_pos"])
         if self.cfg["bubble"]:
@@ -211,7 +213,8 @@ class App:
         if not self.cfg["hide_in_screenshots"]:
             return {"ok": True, "hidden": 0}
         if self._hidden is None:
-            wins = [self.bubble.win, self.popup.win, self.editor.win, self.hub.win if self.hub else None]
+            wins = [self.bubble.win, self.popup.win, self.editor.win, self.hub.win if self.hub else None,
+                    self.reader.win if self.reader else None]
             self._hidden = [w for w in wins if w is not None and w.get_visible()]
             for w in self._hidden:
                 w.set_opacity(0.0)
@@ -406,6 +409,89 @@ class App:
         self.bubble.set_state("idle")
         self.popup.show_result("Cancelled", None, "warn", 0.7)
 
+    # read aloud
+    def get_reader(self):
+        if self.reader is None:
+            from .player import Reader
+            self.reader = Reader(self.cfg, self.set_option, self._clip_get)
+        return self.reader
+
+    def read_command(self, arg):
+        """`read` (the shortcut): read the copied text, or pause/resume if it is already loaded.
+        `read clip` always starts over; `read file:PATH` reads a file (the CLI's text);
+        player controls: play pause toggle back forward faster slower speed N sentence N close."""
+        arg = arg.strip()
+        verb, _, rest = arg.partition(" ")
+        if verb == "file:" or arg.startswith("file:"):
+            path = arg[5:]
+            try:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+            except OSError as e:
+                return {"ok": False, "error": str(e)}
+            if os.path.basename(path).startswith("bolo-read-"):
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+            return self.get_reader().read(text, "text")
+        if not arg:
+            return self.get_reader().toggle_or_read_clipboard()
+        if arg == "clip":
+            return self.get_reader().read_clipboard()
+        if self.reader is None and verb in ("close", "stop", "status"):
+            return {"ok": True, "visible": False, "state": "idle"}
+        r = self.get_reader()
+        p = r.player
+        actions = {"play": p.play, "pause": p.pause, "toggle": p.toggle,
+                   "back": lambda: p.skip(-float(rest or 5)), "forward": lambda: p.skip(float(rest or 5)),
+                   "faster": lambda: r.step_speed(1), "slower": lambda: r.step_speed(-1),
+                   "speed": lambda: r.set_speed(float(rest)), "seek": lambda: p.seek(float(rest)),
+                   "sentence": lambda: r.goto_sentence(int(rest)),
+                   "next": lambda: r.jump_sentence(1), "prev": lambda: r.jump_sentence(-1),
+                   "close": r.close, "stop": r.close, "show": r.show, "status": lambda: None}
+        if verb not in actions:
+            return {"ok": False, "error": f"unknown read command {verb}"}
+        try:
+            actions[verb]()
+        except ValueError:
+            return {"ok": False, "error": f"bad number: {rest}"}
+        return dict(r.status(), ok=True)
+
+    def bubble_menu(self, event=None):
+        """Right-click on the floating button: read aloud, or open Bolo."""
+        from . import hotkey
+        menu = Gtk.Menu()
+        items = [(f"🔊  Read copied text aloud   ({hotkey.pretty(self.cfg['read_hotkey'])})",
+                  lambda *_: self.get_reader().read_clipboard())]
+        if self.reader and self.reader.player.narr is not None:
+            items.append(("▶  Show the player", lambda *_: self.reader.show()))
+        items.append(("⚙  Open Janeman AI (history, dictionary, settings)", lambda *_: self.show_hub()))
+        for label, cb in items:
+            it = Gtk.MenuItem(label=label)
+            it.connect("activate", cb)
+            menu.append(it)
+        menu.show_all()
+        menu.attach_to_widget(self.bubble.win, None)
+        self._menu = menu            # keep a reference while it is open
+        if event is not None:
+            menu.popup_at_widget(self.bubble.image, Gdk.Gravity.WEST, Gdk.Gravity.EAST, event)
+        else:                         # `bolo menu` from a terminal: no click to anchor to
+            menu.popup(None, None, None, None, 0, Gtk.get_current_event_time())
+        return False
+
+    def _menu_status(self):
+        m = getattr(self, "_menu", None)
+        if not m or not m.get_visible():
+            return None
+        out = []
+        for it in m.get_children():
+            gw = Gtk.Widget.get_window(it)
+            a = it.get_allocation()
+            _, x, y = gw.get_origin() if gw else (0, 0, 0)
+            out.append({"label": it.get_label(), "center": [x + a.x + a.width // 2, y + a.y + a.height // 2]})
+        return out
+
     def show_hub(self, page=None):
         if not self.hub:
             self.hub = self.Hub(self)
@@ -455,6 +541,18 @@ class App:
             actions[name]()
         elif name == "stealth":
             return self.stealth(arg.strip() != "off")
+        elif name == "read":
+            return self.read_command(arg)
+        elif name == "menu":
+            self.bubble_menu()
+            return {"ok": True, "items": [c.get_label() for c in self._menu.get_children()],
+                    "visible": self._menu.get_visible()}
+        elif name == "menu-pick":
+            items = self._menu.get_children() if getattr(self, "_menu", None) else []
+            if not arg.strip().isdigit() or int(arg) >= len(items):
+                return {"ok": False, "error": "no such menu item"}
+            self._menu.popdown()
+            items[int(arg)].activate()
         elif name == "undo":
             return self.undo(arg.strip() == "raw")
         elif name == "learn":
@@ -481,7 +579,9 @@ class App:
                 win = self.bubble.win
             elif arg.startswith("editor:"):
                 win = self.editor.win
-            arg = arg.split(":", 1)[1] if arg.split(":", 1)[0] in ("hub", "bubble", "editor") else arg
+            elif arg.startswith("reader:") and self.reader:
+                win = self.reader.win
+            arg = arg.split(":", 1)[1] if arg.split(":", 1)[0] in ("hub", "bubble", "editor", "reader") else arg
             gw = win.get_window()
             pb = Gdk.pixbuf_get_from_window(gw, 0, 0, gw.get_width(), gw.get_height())
             pb.savev(arg, "png", [], [])
@@ -506,6 +606,8 @@ class App:
                 "editor_insert_button": self._button_center(self.editor.insert_btn),
                 "bubble": self.bubble.center() if self.bubble.visible else None,
                 "bubble_state": self.bubble.state,
+                "reader": self.reader.status() if self.reader else None,
+                "menu": self._menu_status(),
                 "popup_size": list(self.popup.win.get_size()),
                 "online": {"enabled": bool(self.cfg["online"]), "has_key": bool(cloud.load_key()),
                            "available": bool(self.cloud and self.cloud.available),

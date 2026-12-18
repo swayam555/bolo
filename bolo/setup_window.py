@@ -36,7 +36,7 @@ class SetupWindow:
         prov.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gtk.Window().get_screen(), prov,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.win = w = Gtk.Window(title="Welcome to Bolo")
+        self.win = w = Gtk.Window(title="Welcome to Janeman AI")
         w.set_name("setup")
         w.set_default_size(560, -1)
         w.set_resizable(False)
@@ -50,10 +50,10 @@ class SetupWindow:
         logo = GdkPixbuf.Pixbuf.new_from_file_at_size(str(desktop.ASSETS / "bolo.svg"), 72, 72)
         head.pack_start(Gtk.Image.new_from_pixbuf(logo), False, False, 0)
         hv = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER)
-        t = Gtk.Label(label="Welcome to Bolo", xalign=0)
+        t = Gtk.Label(label="Welcome to Janeman AI", xalign=0)
         t.get_style_context().add_class("big")
         hv.pack_start(t, False, False, 0)
-        hv.pack_start(self._dim("Speak Hindi, English or both. Bolo types it in English letters, wherever your cursor is."),
+        hv.pack_start(self._dim("Speak Hindi, English or both. Janeman AI types it in English letters, wherever your cursor is."),
                       False, False, 0)
         head.pack_start(hv, True, True, 0)
         box.pack_start(head, False, False, 0)
@@ -65,7 +65,7 @@ class SetupWindow:
 
         box.pack_start(Gtk.Separator(), False, False, 4)
         box.pack_start(Gtk.Label(label="Free online accuracy (optional)", xalign=0), False, False, 0)
-        box.pack_start(self._dim("With a free Groq key Bolo also uses Whisper large-v3 online: in tests about 10% fewer wrong\n"
+        box.pack_start(self._dim("With a free Groq key Janeman AI also uses Whisper large-v3 online: in tests about 10% fewer wrong\n"
                                  "words for Hindi and Hinglish, and less work for your CPU. Your speech is then sent to\n"
                                  "Groq. Without a key everything stays offline."),
                        False, False, 0)
@@ -77,7 +77,7 @@ class SetupWindow:
         box.pack_start(kb, False, False, 0)
 
         box.pack_start(Gtk.Separator(), False, False, 4)
-        self.autostart = Gtk.CheckButton(label="Start Bolo when I log in (first dictation starts instantly)")
+        self.autostart = Gtk.CheckButton(label="Start Janeman AI when I log in (first dictation starts instantly)")
         self.autostart.set_active(True)
         box.pack_start(self.autostart, False, False, 0)
         self.shortcut = Gtk.CheckButton(label=f"Use the shortcut {hotkey.pretty(Config()['hotkey'])} to start and stop")

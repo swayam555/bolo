@@ -30,6 +30,9 @@ missing=()
 python3 -c 'import gi; gi.require_version("Gtk","3.0"); from gi.repository import Gtk' 2>/dev/null || missing+=(python3-gi gir1.2-gtk-3.0)
 command -v pw-record >/dev/null || missing+=(pipewire-bin)
 command -v wl-copy >/dev/null || missing+=(wl-clipboard)
+# read aloud: GStreamer (preinstalled on Ubuntu desktops) with scaletempo for speed changes
+python3 -c 'import gi; gi.require_version("Gst","1.0"); from gi.repository import Gst; Gst.init(None); assert Gst.ElementFactory.find("scaletempo") and Gst.ElementFactory.find("appsrc")' 2>/dev/null \
+  || missing+=(gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good)
 if ((${#missing[@]})); then
   echo "Please run:  sudo apt install ${missing[*]}"
   exit 1
@@ -65,6 +68,7 @@ gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
 if command -v gsettings >/dev/null && gsettings list-schemas | grep -q org.gnome.settings-daemon.plugins.media-keys; then
   say "Setting the keyboard shortcut"
   "$BIN" hotkey || echo "  (pick another one later in Bolo Settings → Settings)"
+  "$BIN" hotkey read || echo "  (read-aloud shortcut: pick one later in Bolo → Read aloud)"
   if ((PIN)) && gsettings list-schemas | grep -q '^org.gnome.shell$'; then
     favs="$(gsettings get org.gnome.shell favorite-apps)"
     if [[ "$favs" != *"'bolo.desktop'"* ]]; then
